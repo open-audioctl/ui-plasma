@@ -40,20 +40,6 @@ curl -fLO https://github.com/open-audioctl/ui-plasma/releases/download/v1.1.2/op
 sudo apt install ./open-audioctl-plasma_1.1.2-1_all.deb
 ```
 
-### Manual Arch package build
-
-The [PKGBUILD](packaging/PKGBUILD) defines `open-audioctl-plasma`. Build and install it with `makepkg -si` from a prepared release tarball directory.
-
-### Per-user installation from source
-
-Run this from the repository root in your Plasma session.
-
-```bash
-kpackagetool6 --type Plasma/Applet --install plasmoid
-```
-
-Use `--upgrade` in place of `--install` to update an existing per-user installation.
-
 ## Configuration
 
 Right-click the widget to open its settings.
@@ -65,16 +51,9 @@ Right-click the widget to open its settings.
 | Devices | Follow the active output, battery polling interval (5–120 seconds), and an extra warning before changes that may reconnect the device |
 | Updates | Show the firmware update banner, check for updates on connection, and optionally use an HTTP, HTTPS, or SOCKS5 proxy for checks and downloads |
 
-## Development and testing
+## Documentation
 
-The [Arch Linux CI workflow](.github/workflows/ci.yml) installs the Plasma and Qt dependencies. Run the same checks from the repository root.
-
-```bash
-python3 -m json.tool plasmoid/metadata.json >/dev/null
-bash scripts/lint-qml.sh
-kpackagetool6 --type Plasma/Applet --appstream-metainfo plasmoid
-QT_QPA_PLATFORM=offscreen /usr/lib/qt6/bin/qmltestrunner -input plasmoid/tests
-```
+- [Development, Packaging & Testing](docs/development.md) — manual Arch package builds, per-user installation from source, QML linting, and offscreen tests.
 
 ## License
 
