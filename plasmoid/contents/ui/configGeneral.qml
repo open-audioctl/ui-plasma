@@ -14,22 +14,18 @@ KCM.SimpleKCM {
     property alias cfg_showMicrophone: showMicrophoneCheck.checked
     property alias cfg_showHeadsetArtwork: showHeadsetArtworkCheck.checked
     property alias cfg_showInlineNoiseSettings: showInlineNoiseSettingsCheck.checked
-    property alias cfg_showFirmwareBanner: showFirmwareBannerCheck.checked
     property int cfg_middleClickAction: 0
     property alias cfg_wheelChangesMicWithShift: wheelChangesMicCheck.checked
     property alias cfg_volumeFeedback: volumeFeedbackCheck.checked
-    property alias cfg_confirmDisruptiveChanges: confirmDisruptiveCheck.checked
-    property alias cfg_autoSwitchToActiveOutput: autoSwitchCheck.checked
-    property alias cfg_batteryPollIntervalSec: batteryPollSpin.value
     property alias cfg_showHeadsetInTooltip: showHeadsetInTooltipCheck.checked
-    property alias cfg_checkFirmwareOnConnect: checkFirmwareOnConnectCheck.checked
-    property alias cfg_networkProxy: networkProxyField.text
 
     function tr(enText, ruText) {
         return translations.tr(enText, ruText);
     }
 
     Kirigami.FormLayout {
+        wideMode: false
+
         Kirigami.Separator {
             Kirigami.FormData.isSection: true
             Kirigami.FormData.label: root.tr("Popup appearance", "Внешний вид окна")
@@ -54,33 +50,34 @@ KCM.SimpleKCM {
 
         QQC2.CheckBox {
             id: showOutputDevicesCheck
+            Layout.fillWidth: true
+            Layout.minimumWidth: 0
             objectName: "cfg-show-output-devices"
-            Kirigami.FormData.label: root.tr("Sound tab:", "Вкладка «Звук»:")
-            text: root.tr("One-click output device list", "Быстрый список устройств вывода (в 1 клик)")
+            text: root.tr("One-click output device list", "Выбор устройства вывода в один клик")
         }
 
         QQC2.CheckBox {
             id: showMicrophoneCheck
+            Layout.fillWidth: true
+            Layout.minimumWidth: 0
             objectName: "cfg-show-microphone"
             text: root.tr("Compact microphone slider", "Компактный регулятор микрофона")
         }
 
         QQC2.CheckBox {
             id: showHeadsetArtworkCheck
+            Layout.fillWidth: true
+            Layout.minimumWidth: 0
             objectName: "cfg-show-headset-artwork"
             text: root.tr("Device artwork", "Изображения аудиоустройств")
         }
 
         QQC2.CheckBox {
             id: showInlineNoiseSettingsCheck
+            Layout.fillWidth: true
+            Layout.minimumWidth: 0
             objectName: "cfg-show-inline-noise"
-            text: root.tr("Additional quick controls below primary switch", "Дополнительные быстрые настройки под основным переключателем")
-        }
-
-        QQC2.CheckBox {
-            id: showFirmwareBannerCheck
-            objectName: "cfg-show-firmware-banner"
-            text: root.tr("Available update banner", "Баннер доступных обновлений")
+            text: root.tr("Additional quick controls below primary switch", "Дополнительные настройки под переключателем")
         }
 
         Kirigami.Separator {
@@ -90,6 +87,9 @@ KCM.SimpleKCM {
 
         QQC2.ComboBox {
             id: middleClickCombo
+            Layout.fillWidth: true
+            Layout.preferredWidth: Kirigami.Units.gridUnit * 32
+            Layout.minimumWidth: 0
             objectName: "cfg-middle-click-action"
             Kirigami.FormData.label: root.tr("Middle click on tray icon:", "Средняя кнопка по значку:")
             model: [
@@ -105,121 +105,26 @@ KCM.SimpleKCM {
 
         QQC2.CheckBox {
             id: wheelChangesMicCheck
+            Layout.fillWidth: true
+            Layout.minimumWidth: 0
             objectName: "cfg-wheel-mic-shift"
-            Kirigami.FormData.label: root.tr("Mouse wheel:", "Колесо мыши:")
             text: root.tr("Shift + wheel adjusts microphone", "Shift + колесо регулирует микрофон")
         }
 
         QQC2.CheckBox {
             id: volumeFeedbackCheck
+            Layout.fillWidth: true
+            Layout.minimumWidth: 0
             objectName: "cfg-volume-feedback"
             text: root.tr("Volume feedback sound", "Звуковой отклик при изменении громкости")
         }
 
-        ColumnLayout {
-            Kirigami.FormData.label: root.tr("Safety:", "Безопасность:")
-            Layout.fillWidth: true
-            spacing: Kirigami.Units.smallSpacing / 2
-
-            QQC2.CheckBox {
-                id: confirmDisruptiveCheck
-                objectName: "cfg-confirm-disruptive"
-                text: root.tr("Warn before changes that may reconnect the device", "Предупреждать о возможном разрыве связи")
-            }
-
-            QQC2.Label {
-                objectName: "cfg-confirm-disruptive-hint"
-                Layout.fillWidth: true
-                Layout.leftMargin: Kirigami.Units.gridUnit * 1.5
-                text: root.tr(
-                    "Applies only to optional local reconnect warnings; controls that require mandatory confirmation always prompt.",
-                    "Относится только к дополнительному локальному предупреждению о переподключении без обязательного подтверждения."
-                )
-                font: Kirigami.Theme.smallFont
-                opacity: 0.72
-                wrapMode: Text.WordWrap
-            }
-        }
-
-        QQC2.CheckBox {
-            id: autoSwitchCheck
-            objectName: "cfg-auto-switch-output"
-            text: root.tr("Automatically select device matching active audio output", "Автоматически выбирать устройство по активному выходу звука")
-        }
-
-        Kirigami.Separator {
-            Kirigami.FormData.isSection: true
-            Kirigami.FormData.label: root.tr("Monitoring and tooltip", "Мониторинг и подсказка")
-        }
-
-        QQC2.SpinBox {
-            id: batteryPollSpin
-            objectName: "cfg-battery-poll-interval"
-            Kirigami.FormData.label: root.tr("Metrics poll interval while popup is open:", "Опрос показателей при открытом окне:")
-            from: 5
-            to: 120
-            stepSize: 5
-            editable: true
-            textFromValue: function (value) {
-                return value + " " + root.tr("s", "с");
-            }
-            valueFromText: function (text) {
-                const parsed = parseInt(text, 10);
-                return isNaN(parsed) ? batteryPollSpin.value : parsed;
-            }
-        }
-
         QQC2.CheckBox {
             id: showHeadsetInTooltipCheck
+            Layout.fillWidth: true
+            Layout.minimumWidth: 0
             objectName: "cfg-show-headset-tooltip"
-            Kirigami.FormData.label: root.tr("Tooltip:", "Всплывающая подсказка:")
             text: root.tr("Show device metrics and status", "Показывать показатели и состояние устройства")
-        }
-
-        Kirigami.Separator {
-            Kirigami.FormData.isSection: true
-            Kirigami.FormData.label: root.tr("Network and updates", "Сеть и обновления")
-        }
-
-        QQC2.CheckBox {
-            id: checkFirmwareOnConnectCheck
-            objectName: "cfg-check-firmware-connect"
-            Kirigami.FormData.label: root.tr("Updates:", "Обновления:")
-            text: root.tr("Check for updates automatically when a device connects", "Автоматически проверять обновления при подключении")
-        }
-
-        QQC2.TextField {
-            id: networkProxyField
-            objectName: "cfg-network-proxy"
-            Kirigami.FormData.label: root.tr("Update proxy URL:", "Прокси для обновлений:")
-            placeholderText: "http://127.0.0.1:8118  |  socks5h://127.0.0.1:1080"
-        }
-
-        QQC2.Label {
-            Layout.maximumWidth: Kirigami.Units.gridUnit * 22
-            text: root.tr(
-                "open-audioctld and its drivers use this optional HTTP, HTTPS, or SOCKS5 proxy to check for and download firmware updates. Leave empty to use system proxy environment variables or connect directly.",
-                "open-audioctld и его драйверы используют этот необязательный прокси HTTP, HTTPS или SOCKS5 для проверки и загрузки обновлений прошивки. Оставьте поле пустым, чтобы использовать системные переменные окружения прокси или подключаться напрямую."
-            )
-            font: Kirigami.Theme.smallFont
-            opacity: 0.72
-            wrapMode: Text.WordWrap
-        }
-
-        QQC2.Label {
-            objectName: "cfg-network-proxy-scheme-warning"
-            Layout.maximumWidth: Kirigami.Units.gridUnit * 22
-            visible: {
-                const url = networkProxyField.text.trim();
-                return url.length > 0 && !/^(https?|socks5h?):\/\//i.test(url);
-            }
-            text: root.tr(
-                "Start the URL with http://, https://, socks5://, or socks5h://.",
-                "Начните адрес с http://, https://, socks5:// или socks5h://."
-            )
-            font: Kirigami.Theme.smallFont
-            color: Kirigami.Theme.neutralTextColor
-            wrapMode: Text.WordWrap
         }
     }
 }

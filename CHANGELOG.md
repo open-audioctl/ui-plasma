@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.1.4] - 2027-01-01
+
+### Changed
+- Grouped settings into General and Devices and network. Existing preferences carry over.
+- Added inline proxy validation, a clear button and a visibility toggle for addresses with credentials. Invalid edits leave the saved proxy unchanged.
+
 ## [1.1.3] - 2026-12-31
 
 ### Changed

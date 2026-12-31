@@ -36,20 +36,20 @@ yay -S open-audioctl-plasma open-audioctl
 For KDE Plasma 6 desktops (Kubuntu 24.10+, KDE Neon, Debian 13+), download the `.deb` from [GitHub Releases](https://github.com/open-audioctl/ui-plasma/releases/latest):
 
 ```bash
-curl -fLO https://github.com/open-audioctl/ui-plasma/releases/download/v1.1.3/open-audioctl-plasma_1.1.3-1_all.deb
-sudo apt install ./open-audioctl-plasma_1.1.3-1_all.deb
+curl -fLO https://github.com/open-audioctl/ui-plasma/releases/download/v1.1.4/open-audioctl-plasma_1.1.4-1_all.deb
+sudo apt install ./open-audioctl-plasma_1.1.4-1_all.deb
 ```
 
 ## Configuration
 
 Right-click the widget to open its settings.
 
-| Area | Preferences |
+| Page | Preferences |
 | --- | --- |
-| Popup | Width (340–540 px), output device list, microphone controls, device artwork, and additional quick controls |
-| Tray | Middle-click action (mute output, cycle the device's primary mode, or mute microphone), Shift+wheel for microphone volume, volume feedback, and device details in the tooltip |
-| Devices | Follow the active output, battery polling interval (5–120 seconds), and an extra warning before changes that may reconnect the device |
-| Updates | Show the firmware update banner, check for updates on connection, and optionally use an HTTP, HTTPS, or SOCKS5 proxy for checks and downloads |
+| General | Popup width (340–540 px), output list, microphone slider, device artwork, quick controls, middle click, Shift+wheel, volume feedback and tooltip details |
+| Devices and network | Follow the active output, poll every 5–120 seconds while open, warn before reconnecting, show update banners, check on connection and set the update proxy |
+
+The proxy field accepts HTTP, HTTPS, SOCKS5 and SOCKS5h. Leave it empty for environment settings or direct access. Masking hides credentials on screen. Plasma and the daemon store them as plain text.
 
 ## Documentation
 

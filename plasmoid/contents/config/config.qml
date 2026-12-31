@@ -1,10 +1,15 @@
-import QtQuick
 import org.kde.plasma.configuration
+import "../ui/I18n.js" as I18n
 
 ConfigModel {
     ConfigCategory {
-        name: typeof i18nd === "function" ? i18nd("plasma_applet_io.github.open_audioctl.plasma", "General") : "Общие"
+        name: I18n.tr(null, "General", "Общие")
         icon: "configure"
         source: "configGeneral.qml"
+    }
+    ConfigCategory {
+        name: I18n.tr(null, "Devices and network", "Устройства и сеть")
+        icon: "preferences-desktop-sound"
+        source: "configDevices.qml"
     }
 }

@@ -15,32 +15,63 @@ TestCase {
         source: "../contents/ui/configGeneral.qml"
     }
 
+    Loader {
+        id: devices
+        anchors.fill: parent
+        source: "../contents/ui/configDevices.qml"
+    }
+
     function init() {
         tryVerify(function () {
-            return loader.status === Loader.Ready;
+            return loader.status === Loader.Ready && devices.status === Loader.Ready;
         });
     }
 
-    function test_network_proxy_field() {
-        const page = loader.item;
+    function test_invalid_proxy_preserves_saved_url() {
+        const page = devices.item;
         const field = findChild(page, "cfg-network-proxy");
-        const warning = findChild(page, "cfg-network-proxy-scheme-warning");
-        compare(field.placeholderText, "http://127.0.0.1:8118  |  socks5h://127.0.0.1:1080");
-
-        page.cfg_networkProxy = "  SOCKS5H://127.0.0.1:1080  ";
-        compare(field.text, "  SOCKS5H://127.0.0.1:1080  ");
-        verify(!warning.visible);
-
-        field.text = "ftp://127.0.0.1";
-        compare(page.cfg_networkProxy, "ftp://127.0.0.1");
-        verify(warning.visible);
-
-        field.text = "   ";
-        verify(!warning.visible);
-        field.text = "";
+        const saved = "https://proxy.test:443";
+        page.cfg_networkProxy = saved;
+        for (const invalid of ["ftp://host", "http://", "http://:80", "https://bad host", "http://p:",
+                               "http://p:0", "http://p:65536", "http://p:99999", "socks5://[::g]:1080"]) {
+            field.text = invalid;
+            verify(findChild(page, "cfg-network-proxy-scheme-warning").visible, invalid);
+            verify(!page.unsavedChanges);
+            page.saveConfig();
+            compare(page.cfg_networkProxy, saved);
+        }
+        field.text = saved;
     }
 
-    function test_config_general_binds_all_kconfig_properties() {
+    function test_network_proxy_field() {
+        const page = devices.item;
+        const field = findChild(page, "cfg-network-proxy");
+        const warning = findChild(page, "cfg-network-proxy-scheme-warning");
+        for (const url of ["http://proxy.test", "https://p:65535/", "socks5://[::1]:1", "SOCKS5H://127.0.0.1:1080"]) {
+            field.text = "  " + url + "  ";
+            verify(!warning.visible);
+            verify(page.unsavedChanges);
+            page.saveConfig();
+            compare(page.cfg_networkProxy, url);
+            verify(!page.unsavedChanges);
+        }
+        field.text = "https://" + encodeURIComponent("demo") + ":a%40b@proxy.test:8080";
+        verify(!warning.visible);
+        compare(field.echoMode, TextInput.Password);
+        findChild(page, "proxy-reveal").trigger();
+        compare(field.echoMode, TextInput.Normal);
+        page.saveConfig();
+        compare(field.echoMode, TextInput.Password);
+        field.text = "socks5h://demo:%ZZ@proxy.test:1080";
+        verify(warning.visible);
+        findChild(page, "proxy-clear").trigger();
+        compare(field.text, "");
+        verify(!warning.visible);
+        page.saveConfig();
+        compare(page.cfg_networkProxy, "");
+    }
+
+    function test_config_pages_bind_all_kconfig_properties() {
         const page = loader.item;
         verify(page !== null);
 
@@ -49,15 +80,16 @@ TestCase {
         page.cfg_showMicrophone = false;
         page.cfg_showHeadsetArtwork = false;
         page.cfg_showInlineNoiseSettings = false;
-        page.cfg_showFirmwareBanner = false;
+        const network = devices.item;
+        network.cfg_showFirmwareBanner = false;
         page.cfg_middleClickAction = 1;
         page.cfg_wheelChangesMicWithShift = false;
         page.cfg_volumeFeedback = false;
-        page.cfg_confirmDisruptiveChanges = false;
-        page.cfg_autoSwitchToActiveOutput = false;
-        page.cfg_batteryPollIntervalSec = 30;
+        network.cfg_confirmDisruptiveChanges = false;
+        network.cfg_autoSwitchToActiveOutput = false;
+        network.cfg_batteryPollIntervalSec = 30;
         page.cfg_showHeadsetInTooltip = false;
-        page.cfg_checkFirmwareOnConnect = false;
+        network.cfg_checkFirmwareOnConnect = false;
         wait(0);
 
         compare(findChild(page, "cfg-popup-width").value, 424);
@@ -65,26 +97,26 @@ TestCase {
         compare(findChild(page, "cfg-show-microphone").checked, false);
         compare(findChild(page, "cfg-show-headset-artwork").checked, false);
         compare(findChild(page, "cfg-show-inline-noise").checked, false);
-        compare(findChild(page, "cfg-show-firmware-banner").checked, false);
+        compare(findChild(network, "cfg-show-firmware-banner").checked, false);
         compare(findChild(page, "cfg-middle-click-action").currentIndex, 1);
         compare(findChild(page, "cfg-wheel-mic-shift").checked, false);
         compare(findChild(page, "cfg-volume-feedback").checked, false);
-        compare(findChild(page, "cfg-confirm-disruptive").checked, false);
-        compare(findChild(page, "cfg-auto-switch-output").checked, false);
-        compare(findChild(page, "cfg-battery-poll-interval").value, 30);
+        compare(findChild(network, "cfg-confirm-disruptive").checked, false);
+        compare(findChild(network, "cfg-auto-switch-output").checked, false);
+        compare(findChild(network, "cfg-battery-poll-interval").value, 30);
         compare(findChild(page, "cfg-show-headset-tooltip").checked, false);
-        compare(findChild(page, "cfg-check-firmware-connect").checked, false);
+        compare(findChild(network, "cfg-check-firmware-connect").checked, false);
 
         // Verify ranges preserved
         const widthSpin = findChild(page, "cfg-popup-width");
         compare(widthSpin.from, 340);
         compare(widthSpin.to, 540);
-        const pollSpin = findChild(page, "cfg-battery-poll-interval");
+        const pollSpin = findChild(network, "cfg-battery-poll-interval");
         compare(pollSpin.from, 5);
         compare(pollSpin.to, 120);
 
         // Verify explanatory hint for optional local reconnect warning
-        const hint = findChild(page, "cfg-confirm-disruptive-hint");
+        const hint = findChild(network, "cfg-confirm-disruptive-hint");
         verify(hint !== null && hint.visible && hint.text.length > 0);
 
         // Mutating controls updates cfg_* properties for Plasma ConfigDialog
