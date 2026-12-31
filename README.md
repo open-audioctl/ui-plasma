@@ -31,6 +31,15 @@ Use KDE Plasma 6 with its `plasma-pa` audio integration. Install the optional `o
 yay -S open-audioctl-plasma open-audioctl
 ```
 
+### Ubuntu / Debian (`.deb`, KDE Plasma 6)
+
+For KDE Plasma 6 desktops (Kubuntu 24.10+, KDE Neon, Debian 13+), download the `.deb` from [GitHub Releases](https://github.com/open-audioctl/ui-plasma/releases/latest):
+
+```bash
+curl -fLO https://github.com/open-audioctl/ui-plasma/releases/download/v1.0.0/open-audioctl-plasma_1.0.0-1_all.deb
+sudo apt install ./open-audioctl-plasma_1.0.0-1_all.deb
+```
+
 ### Manual Arch package build
 
 The [PKGBUILD](packaging/PKGBUILD) defines `open-audioctl-plasma`. Build and install it with `makepkg -si` from a prepared release tarball directory.

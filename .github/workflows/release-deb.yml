@@ -1,0 +1,27 @@
+name: Release .deb
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to attach .deb to (e.g. v1.0.0)"
+        required: true
+        default: "v1.0.0"
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  deb:
+    uses: open-audioctl/.github/.github/workflows/release-deb.yml@main
+    with:
+      kind: plasma
+      pkg_name: open-audioctl-plasma
+      pkg_desc: "Vendor-agnostic KDE Plasma 6 audio volume, mixer, and open-audioctl device widget"
+      extra_depends: "plasma-workspace (>= 4:6.0), plasma-pa (>= 4:6.0)"
+      recommends: "open-audioctl (>= 1.0.0), qml6-module-org-kde-ki18n, qml6-module-org-kde-kirigami"
+      release_tag: ${{ inputs.tag }}
