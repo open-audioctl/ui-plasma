@@ -635,4 +635,43 @@ TestCase {
             waitForRendering(popup);
         }
     }
+
+    function test_tray_tooltip_hierarchy_deduplication_and_toggle() {
+        const comp = Qt.createComponent("../contents/ui/TrayTooltip.qml");
+        compare(comp.status, Component.Ready, comp.errorString());
+        const tip = comp.createObject(this, {
+            sound: popup.mixer,
+            snapshot: makeHeadsetSnapshot({
+                metrics: [
+                    { id: "left", kind: "battery", shortLabel: "Л", label: "Левый", valueText: "92%", percent: 92, state: "normal" },
+                    { id: "right", kind: "battery", shortLabel: "П", label: "Правый", valueText: "88%", percent: 88, state: "charging", charging: true },
+                    { id: "case", kind: "battery", shortLabel: "Кейс", label: "Кейс", valueText: "64%", percent: 64, state: "cached" },
+                    { id: "absent", kind: "battery", shortLabel: "X", label: "X", valueText: "—", state: "unavailable" }
+                ]
+            }),
+            showDevice: true,
+            wheelChangesMicWithShift: true,
+            middleClickAction: 0
+        });
+        verify(tip !== null);
+        waitForRendering(tip);
+
+        compare(tip.visibleMetrics.length, 3);
+        verify(findChild(tip, "tooltip-device-section").visible);
+        verify(findChild(tip, "tooltip-metrics-row").visible);
+        verify(findChild(tip, "tooltip-device-subtitle").visible);
+        verify(findChild(tip, "tooltip-charging-right").visible);
+        verify(!findChild(tip, "tooltip-charging-left").visible);
+        verify(tip.implicitWidth >= tip.minCardWidth && tip.implicitWidth <= tip.maxCardWidth);
+
+        verify(tip.showDeviceHeading);
+        verify(findChild(tip, "tooltip-device-heading").visible);
+
+        tip.showDevice = false;
+        waitForRendering(tip);
+        verify(!tip.hasDeviceSection);
+        verify(!findChild(tip, "tooltip-device-section").visible);
+
+        tip.destroy();
+    }
 }

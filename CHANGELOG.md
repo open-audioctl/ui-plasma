@@ -2,6 +2,11 @@
 
 All notable changes to this project will be documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.1.3] - 2026-12-31
+
+### Changed
+- Replaced flat plain-text tray tooltip with a structured `TrayTooltip` layout featuring aligned output/microphone rows, shared `BatteryGauge` pills with charging/cached indicators, deduplicated device heading, separate status subtitle and update notice rows, and a muted controls hint footer.
+
 ## [1.1.2] - 2026-12-31
 
 ### Fixed

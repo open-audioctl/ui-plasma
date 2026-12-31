@@ -62,6 +62,8 @@ PlasmoidItem {
         return translations.tr(enText, ruText);
     }
 
+    readonly property Sound soundModel: sound
+
     Sound {
         id: sound
         feedbackEnabled: root.cfgVolumeFeedback
@@ -113,6 +115,11 @@ PlasmoidItem {
         }
         if (primarySnapshot && cfgShowHeadsetInTooltip) {
             const devName = primarySnapshot.device ? String(primarySnapshot.device.displayName || "") : "";
+            const outDesc = sound.output ? String(sound.output.description || "") : "";
+            const dup = devName.length > 0 && outDesc.toLowerCase().indexOf(devName.toLowerCase()) !== -1;
+            if (devName.length > 0 && !dup) {
+                lines.push(devName);
+            }
             const metricsList = ListUtil.toList(primarySnapshot.metrics);
             const metricParts = [];
             for (let i = 0; i < metricsList.length; ++i) {
@@ -126,9 +133,11 @@ PlasmoidItem {
                     : (m.state === "cached" ? (" (" + tr("cached", "кеш") + ")") : "");
                 metricParts.push(labelPart + String(m.valueText || "") + suffix);
             }
-            const headerLine = [devName, metricParts.join(" · "), primarySnapshot.subtitle || ""].filter(Boolean).join(" · ");
-            if (headerLine.length > 0) {
-                lines.push(headerLine);
+            if (metricParts.length > 0) {
+                lines.push(metricParts.join(" · "));
+            }
+            if (primarySnapshot.subtitle) {
+                lines.push(String(primarySnapshot.subtitle));
             }
             const notices = ListUtil.toList(primarySnapshot.notices);
             for (let i = 0; i < notices.length; ++i) {
@@ -137,16 +146,16 @@ PlasmoidItem {
                 }
             }
         }
-        const wheelHint = cfgWheelChangesMicWithShift
-            ? tr("Wheel — volume, Shift + wheel — microphone", "Колесо — громкость, Shift + колесо — микрофон")
-            : tr("Wheel — volume", "Колесо — громкость");
-        const midHint = cfgMiddleClickAction === 1
-            ? tr("Middle click — cycle primary device mode", "Средняя кнопка — переключить основной режим")
-            : cfgMiddleClickAction === 2
-                ? tr("Middle click — mute/unmute microphone", "Средняя кнопка — вкл./выкл. микрофон")
-                : tr("Middle click — mute/unmute output", "Средняя кнопка — вкл./выкл. звук");
-        lines.push(wheelHint, midHint);
         return lines.join("\n");
+    }
+
+    toolTipItem: TrayTooltip {
+        sound: root.soundModel
+        snapshot: root.primarySnapshot
+        showDevice: root.cfgShowHeadsetInTooltip
+        wheelChangesMicWithShift: root.cfgWheelChangesMicWithShift
+        middleClickAction: root.cfgMiddleClickAction
+        translations: root.translations
     }
 
     // Pure helper so middle-click cycling of primaryChoiceId is deterministic and testable.

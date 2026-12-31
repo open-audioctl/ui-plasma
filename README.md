@@ -36,8 +36,8 @@ yay -S open-audioctl-plasma open-audioctl
 For KDE Plasma 6 desktops (Kubuntu 24.10+, KDE Neon, Debian 13+), download the `.deb` from [GitHub Releases](https://github.com/open-audioctl/ui-plasma/releases/latest):
 
 ```bash
-curl -fLO https://github.com/open-audioctl/ui-plasma/releases/download/v1.1.2/open-audioctl-plasma_1.1.2-1_all.deb
-sudo apt install ./open-audioctl-plasma_1.1.2-1_all.deb
+curl -fLO https://github.com/open-audioctl/ui-plasma/releases/download/v1.1.3/open-audioctl-plasma_1.1.3-1_all.deb
+sudo apt install ./open-audioctl-plasma_1.1.3-1_all.deb
 ```
 
 ## Configuration
