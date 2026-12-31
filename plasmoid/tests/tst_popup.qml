@@ -475,9 +475,21 @@ TestCase {
         compare(inputRow.compact, true);
 
         const outCompactPicker = findChild(outputRow, "compact-device-picker");
+        const inCompactPicker = findChild(inputRow, "compact-device-picker");
+        const outSlider = findChild(outputRow, "level");
+        const inSlider = findChild(inputRow, "level");
         const outLegacyPicker = findChild(outputRow, "device-picker");
         verify(outCompactPicker !== null && outCompactPicker.visible);
+        verify(inCompactPicker !== null && inCompactPicker.visible);
+        verify(outSlider !== null && inSlider !== null);
         verify(outLegacyPicker !== null && !outLegacyPicker.visible);
+
+        // Stacked Audio Output & Microphone rows must share identical picker width and slider geometry
+        waitForRendering(popup);
+        compare(Math.round(outCompactPicker.width), Math.round(inCompactPicker.width));
+        compare(Math.round(outSlider.mapToItem(soundCard, 0, 0).x), Math.round(inSlider.mapToItem(soundCard, 0, 0).x));
+        compare(Math.round(outSlider.width), Math.round(inSlider.width));
+        verify(outSlider.width > 80);
 
         // Quick output list respects showOutputDevices toggle without disabling compact output row
         popup.showOutputDevices = false;

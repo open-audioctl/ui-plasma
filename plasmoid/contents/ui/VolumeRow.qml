@@ -18,6 +18,38 @@ RowLayout {
     property bool showArtwork: true
     property var artworkResolver: null
     property ShellTranslations translations: null
+    property real compactPickerWidth: 0
+    readonly property int compactChevronSize: Math.round(Kirigami.Units.iconSizes.small * 0.75)
+    readonly property real compactPickerImplicitWidth: Math.ceil(
+        Math.max(compactLabelMetrics.advanceWidth, compactLabelMetrics.boundingRect.width) + 1
+        + (devices.count > 1 ? (2 + compactChevronSize) : 0)
+        + compactPicker.leftPadding
+        + compactPicker.rightPadding
+    )
+    readonly property real compactPercentWidth: Math.ceil(
+        Math.max(Kirigami.Units.gridUnit * 2.4, compactPercentMetrics.advanceWidth, compactPercentMetrics.boundingRect.width) + 1
+    )
+    readonly property real normalPercentWidth: Math.ceil(
+        Math.max(Kirigami.Units.gridUnit * 2.5, normalPercentMetrics.advanceWidth, normalPercentMetrics.boundingRect.width) + 1
+    )
+
+    TextMetrics {
+        id: compactLabelMetrics
+        font: Kirigami.Theme.smallFont
+        text: row.title
+    }
+
+    TextMetrics {
+        id: compactPercentMetrics
+        font: Kirigami.Theme.smallFont
+        text: "150%"
+    }
+
+    TextMetrics {
+        id: normalPercentMetrics
+        font.weight: Font.DemiBold
+        text: "150%"
+    }
 
     function tr(enText, ruText) {
         return translations ? translations.tr(enText, ruText) : I18n.tr(null, enText, ruText);
@@ -89,6 +121,9 @@ RowLayout {
         flat: true
         enabled: row.devices.count > 1
         Layout.alignment: Qt.AlignVCenter
+        Layout.preferredWidth: row.compactPickerWidth > 0 ? row.compactPickerWidth : row.compactPickerImplicitWidth
+        Layout.minimumWidth: Layout.preferredWidth
+        Layout.maximumWidth: Layout.preferredWidth
         text: row.title
         PC.ToolTip.text: row.title + " · " + row.endpoint
         PC.ToolTip.visible: hovered && !routes.visible
@@ -97,6 +132,10 @@ RowLayout {
         contentItem: RowLayout {
             spacing: 2
             PC.Label {
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                horizontalAlignment: Text.AlignLeft
+                elide: Text.ElideRight
                 text: row.title
                 font: Kirigami.Theme.smallFont
                 opacity: 0.85
@@ -104,8 +143,8 @@ RowLayout {
             Kirigami.Icon {
                 source: "go-down"
                 visible: row.devices.count > 1
-                Layout.preferredWidth: Kirigami.Units.iconSizes.small * 0.75
-                Layout.preferredHeight: Layout.preferredWidth
+                Layout.preferredWidth: row.compactChevronSize
+                Layout.preferredHeight: row.compactChevronSize
                 opacity: 0.7
             }
         }
@@ -187,7 +226,8 @@ RowLayout {
             }
 
             PC.Label {
-                Layout.minimumWidth: Kirigami.Units.gridUnit * 2.5
+                Layout.minimumWidth: row.normalPercentWidth
+                Layout.preferredWidth: row.normalPercentWidth
                 horizontalAlignment: Text.AlignRight
                 color: (row.muted || row.overdrive) ? Kirigami.Theme.negativeTextColor : Kirigami.Theme.textColor
                 font.weight: Font.DemiBold
@@ -229,7 +269,9 @@ RowLayout {
 
             PC.Label {
                 visible: row.compact
-                Layout.minimumWidth: Kirigami.Units.gridUnit * 2.4
+                Layout.minimumWidth: row.compactPercentWidth
+                Layout.preferredWidth: row.compactPercentWidth
+                Layout.maximumWidth: row.compactPercentWidth
                 horizontalAlignment: Text.AlignRight
                 font: Kirigami.Theme.smallFont
                 color: (row.muted || row.overdrive) ? Kirigami.Theme.negativeTextColor : Kirigami.Theme.textColor
