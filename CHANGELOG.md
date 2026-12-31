@@ -1,0 +1,12 @@
+# Changelog
+
+All notable changes to this project will be documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+
+## [1.0.0] - 2026-12-31
+
+### Added
+
+- Standalone KDE Plasma 6 tray mixer with output switching, microphone controls, and per-application playback and recording levels.
+- Vendor-agnostic `open-audioctl` v1.0 client that displays device metrics, settings, and firmware progress over session D-Bus.
+- Modular editors for toggles, choices, ranges, equalizer curves, and actions, plus read-only text and progress displays.
+- Arch Linux package recipe for system-wide installation of the plasmoid.

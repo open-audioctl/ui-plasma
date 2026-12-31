@@ -1,0 +1,28 @@
+name: CI
+
+'on':
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  plasmoid:
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    steps:
+      - name: Install dependencies
+        run: >-
+          pacman -Syu --noconfirm --needed
+          git ki18n kirigami kpackage libplasma plasma-pa plasma-workspace python qt6-declarative
+      - uses: actions/checkout@v4
+      - name: Validate metadata JSON
+        run: python3 -m json.tool plasmoid/metadata.json >/dev/null
+      - name: Lint QML
+        run: bash scripts/lint-qml.sh
+      - name: Generate AppStream metainfo
+        run: kpackagetool6 --type Plasma/Applet --appstream-metainfo plasmoid
+      - name: Run offscreen QML tests
+        run: QT_QPA_PLATFORM=offscreen /usr/lib/qt6/bin/qmltestrunner -input plasmoid/tests

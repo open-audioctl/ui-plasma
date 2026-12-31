@@ -1,0 +1,786 @@
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import "I18n.js" as I18n
+import "ListUtil.js" as ListUtil
+import "ReconnectState.js" as ReconnectState
+
+Item {
+    id: client
+
+    readonly property ShellTranslations translations: ShellTranslations {}
+    readonly property string serviceName: bus.serviceName
+    readonly property string managerPath: bus.managerPath
+    readonly property string managerInterface: bus.managerInterface
+    readonly property string deviceInterface: bus.deviceInterface
+
+    property bool active: false
+    property bool autoRefreshOnConnect: true
+    property string locale: I18n.sessionLocaleTag()
+    property string activeSectionDeviceId: ""
+    property string activeSectionId: ""
+
+    readonly property bool serviceRegistered: bus.registered
+    property bool loading: false
+    property bool busy: false
+    property string errorText: ""
+    property int requestGeneration: 0
+
+    // Ordered list of Device1 object paths from Manager1.DevicePaths
+    property var devicePaths: []
+    // Map of objectPath -> deviceId
+    property var pathToDeviceId: ({})
+    // Map of deviceId -> objectPath
+    property var deviceIdToPath: ({})
+    // Map of deviceId -> DeviceSnapshot
+    property var overviewsById: ({})
+    // Ordered list of DeviceSnapshot for popup consumption
+    property var overviews: []
+    // Map of deviceId -> { sectionId -> SectionSnapshot }
+    property var sectionsByDevice: ({})
+    // Current active SectionSnapshot
+    readonly property var activeSectionSnapshot: {
+        if (!activeSectionDeviceId || !activeSectionId) {
+            return null;
+        }
+        const devMap = sectionsByDevice[activeSectionDeviceId];
+        return (devMap && devMap[activeSectionId]) ? devMap[activeSectionId] : null;
+    }
+
+    readonly property DeviceAssets assets: DeviceAssets {
+        onRequested: function (assetId, drvGen) {
+            const reply = client.callManagerMethod("GetAsset", [assetId]);
+            client.handlePendingReply(reply, function (_val, values) {
+                client.assets.complete(assetId, values, drvGen);
+            }, function (_msg, errName) {
+                client.assets.handleAssetError(assetId, errName, drvGen);
+            });
+        }
+    }
+
+    // Coalesced per-device overview invalidations and opened hardware sessions
+    property var pendingOverviewPaths: ({})
+    property var openedSessionPaths: ({})
+
+    // Tracks one-shot refreshActionId invocation per device appearance
+    property var refreshedOnConnect: ({})
+
+    // Reconnect state for writes with expectsReconnect: true
+    property string reconnectingDeviceId: ""
+    property bool reconnectingSawDrop: false
+    readonly property bool reconnectTimerRunning: reconnectBannerDelay.running
+
+    // Map of deviceId -> true when an operation/progress is running on that device
+    readonly property var operationActiveIds: ListUtil.operationActiveIds(overviews, sectionsByDevice)
+
+    signal metricsReply(var token, var metrics)
+    signal metricsSkipped(var token)
+
+    visible: false
+    width: 0
+    height: 0
+
+    function tr(enText, ruText) {
+        return translations.tr(enText, ruText);
+    }
+
+    function rebuildOverviewsArray() {
+        const list = [];
+        for (let i = 0; i < devicePaths.length; ++i) {
+            const path = devicePaths[i];
+            const devId = pathToDeviceId[path];
+            if (devId && overviewsById[devId]) {
+                list.push(overviewsById[devId]);
+            }
+        }
+        overviews = list;
+    }
+
+    function bumpGeneration() {
+        requestGeneration += 1;
+    }
+
+    function cancelPendingOverviewFetches() {
+        overviewDebounceTimer.stop();
+        pendingOverviewPaths = ({});
+    }
+
+    function markSessionOpened(objectPath) {
+        const path = String(objectPath || "");
+        if (path.length === 0 || openedSessionPaths[path] === true) {
+            return;
+        }
+        const next = Object.assign({}, openedSessionPaths);
+        next[path] = true;
+        openedSessionPaths = next;
+    }
+
+    function scheduleOverviewFetch(objectPath) {
+        const path = String(objectPath || "");
+        if (!active || path.length === 0 || !serviceRegistered) {
+            return;
+        }
+        if (!pendingOverviewPaths[path]) {
+            const next = Object.assign({}, pendingOverviewPaths);
+            next[path] = true;
+            pendingOverviewPaths = next;
+        }
+        overviewDebounceTimer.restart();
+    }
+
+    function flushPendingOverviewFetches() {
+        const paths = Object.keys(pendingOverviewPaths || ({}));
+        pendingOverviewPaths = ({});
+        if (!active || !serviceRegistered || paths.length === 0) {
+            return;
+        }
+        for (let i = 0; i < paths.length; ++i) {
+            fetchOverviewByPath(paths[i]);
+        }
+    }
+
+    function clearAllDeviceState() {
+        bumpGeneration();
+        cancelPendingOverviewFetches();
+        assets.clear();
+        devicePaths = [];
+        pathToDeviceId = ({});
+        deviceIdToPath = ({});
+        overviewsById = ({});
+        overviews = [];
+        sectionsByDevice = ({});
+        refreshedOnConnect = ({});
+        openedSessionPaths = ({});
+        loading = false;
+        busy = false;
+    }
+
+    function handleDevicePathsUpdated(rawPaths) {
+        const nextPaths = ListUtil.normalizePathList(rawPaths);
+        const nextSet = {};
+        for (let i = 0; i < nextPaths.length; ++i) {
+            nextSet[nextPaths[i]] = true;
+        }
+
+        // Handle expected reconnect drop tracking
+        if (reconnectingDeviceId.length > 0) {
+            const trackedPath = deviceIdToPath[reconnectingDeviceId] || "";
+            const stillPresent = trackedPath.length > 0 && Boolean(nextSet[trackedPath]);
+            if (!stillPresent) {
+                reconnectingSawDrop = true;
+                reconnectGrace.interval = 8000;
+                reconnectGrace.restart();
+            } else if (reconnectingSawDrop) {
+                reconnectingDeviceId = "";
+                reconnectingSawDrop = false;
+                reconnectGrace.stop();
+                if (!active) {
+                    closeAllOpenedSessions();
+                }
+            }
+        }
+
+        // Remove state for departed devices
+        const prevPaths = devicePaths;
+        const p2id = Object.assign({}, pathToDeviceId);
+        const id2p = Object.assign({}, deviceIdToPath);
+        const ovCopy = Object.assign({}, overviewsById);
+        const secCopy = Object.assign({}, sectionsByDevice);
+        const refCopy = Object.assign({}, refreshedOnConnect);
+        const openCopy = Object.assign({}, openedSessionPaths);
+        const pendCopy = Object.assign({}, pendingOverviewPaths);
+
+        for (let i = 0; i < prevPaths.length; ++i) {
+            const oldPath = prevPaths[i];
+            if (!nextSet[oldPath]) {
+                const oldId = p2id[oldPath];
+                delete p2id[oldPath];
+                delete openCopy[oldPath];
+                delete pendCopy[oldPath];
+                if (oldId) {
+                    delete id2p[oldId];
+                    delete ovCopy[oldId];
+                    delete secCopy[oldId];
+                    const refKeys = Object.keys(refCopy);
+                    for (let r = 0; r < refKeys.length; ++r) {
+                        if (refKeys[r].startsWith(oldId + ":")) {
+                            delete refCopy[refKeys[r]];
+                        }
+                    }
+                }
+            }
+        }
+
+        pathToDeviceId = p2id;
+        deviceIdToPath = id2p;
+        overviewsById = ovCopy;
+        sectionsByDevice = secCopy;
+        refreshedOnConnect = refCopy;
+        openedSessionPaths = openCopy;
+        pendingOverviewPaths = pendCopy;
+        devicePaths = nextPaths;
+        rebuildOverviewsArray();
+
+        if (active) {
+            for (let i = 0; i < nextPaths.length; ++i) {
+                fetchOverviewByPath(nextPaths[i]);
+            }
+        }
+    }
+
+    function callManagerMethod(member, args) {
+        return bus.call(bus.managerPath, bus.managerInterface, member, args);
+    }
+
+    function callDeviceMethod(path, member, payload) {
+        return bus.call(path, bus.deviceInterface, member, payload);
+    }
+
+    function setNetworkProxy(proxyUrl) {
+        const reply = callManagerMethod("SetProxy", [String(proxyUrl || "").trim()]);
+        if (reply) {
+            handlePendingReply(reply, function () {}, function () {
+                errorText = tr("Could not apply the update proxy.", "Не удалось применить прокси для обновлений.");
+            });
+        }
+    }
+
+    function refreshDevices(callDaemonRefresh) {
+        if (!serviceRegistered) {
+            loading = false;
+            return;
+        }
+        loading = true;
+        errorText = "";
+        const gen = requestGeneration;
+        if (callDaemonRefresh) {
+            const reply = callManagerMethod("Refresh", []);
+            handlePendingReply(reply, function () {
+                if (ReconnectState.isStaleGeneration(gen, requestGeneration)) {
+                    return;
+                }
+                fetchManagerDevicePaths();
+            }, function (msg) {
+                if (ReconnectState.isStaleGeneration(gen, requestGeneration)) {
+                    return;
+                }
+                loading = false;
+                errorText = msg;
+            });
+        } else {
+            fetchManagerDevicePaths();
+        }
+    }
+
+    function fetchManagerDevicePaths() {
+        const gen = requestGeneration;
+        const reply = bus.call(
+            bus.managerPath,
+            "org.freedesktop.DBus.Properties",
+            "Get",
+            [bus.managerInterface, "DevicePaths"]
+        );
+        handlePendingReply(reply, function (val) {
+            if (ReconnectState.isStaleGeneration(gen, requestGeneration)) {
+                return;
+            }
+            loading = false;
+            const unwrapped = (val && val.value !== undefined) ? val.value : val;
+            handleDevicePathsUpdated(unwrapped);
+        }, function (msg) {
+            if (ReconnectState.isStaleGeneration(gen, requestGeneration)) {
+                return;
+            }
+            loading = false;
+            errorText = msg;
+        });
+    }
+
+    function applySnapshot(snap, objectPath) {
+        if (!snap || typeof snap !== "object") {
+            return;
+        }
+        // DeviceSnapshot has `device` and `quickControls`
+        if (snap.device && snap.device.id) {
+            const devId = String(snap.device.id);
+            if (objectPath) {
+                const p2id = Object.assign({}, pathToDeviceId);
+                p2id[objectPath] = devId;
+                pathToDeviceId = p2id;
+                const id2p = Object.assign({}, deviceIdToPath);
+                id2p[devId] = objectPath;
+                deviceIdToPath = id2p;
+            }
+            const ovCopy = Object.assign({}, overviewsById);
+            ovCopy[devId] = snap;
+            overviewsById = ovCopy;
+            rebuildOverviewsArray();
+
+            if (snap.device.visual && snap.device.visual.assetId) {
+                assets.ensure(snap.device.visual.assetId);
+            }
+            maybeRunConnectRefreshActions(snap);
+            return;
+        }
+        // SectionSnapshot has `deviceId` and `sectionId`
+        if (snap.deviceId && snap.sectionId) {
+            const devId = String(snap.deviceId);
+            const secId = String(snap.sectionId);
+            const allSecs = Object.assign({}, sectionsByDevice);
+            const devSecs = Object.assign({}, allSecs[devId] || ({}));
+            devSecs[secId] = snap;
+            allSecs[devId] = devSecs;
+            sectionsByDevice = allSecs;
+        }
+    }
+
+    function maybeRunConnectRefreshActions(deviceSnapshot) {
+        if (!active || !autoRefreshOnConnect || !deviceSnapshot || !deviceSnapshot.device || !deviceSnapshot.device.id) {
+            return;
+        }
+        const devId = String(deviceSnapshot.device.id);
+        const sections = ListUtil.toList(deviceSnapshot.sections);
+        const refCopy = Object.assign({}, refreshedOnConnect);
+        let changed = false;
+        for (let i = 0; i < sections.length; ++i) {
+            const sec = sections[i];
+            if (sec && sec.id && sec.refreshActionId) {
+                const key = devId + ":" + String(sec.id);
+                if (!refCopy[key]) {
+                    refCopy[key] = true;
+                    changed = true;
+                    invokeAction(devId, String(sec.refreshActionId), {}, false, false, true);
+                }
+            }
+        }
+        if (changed) {
+            refreshedOnConnect = refCopy;
+        }
+    }
+
+    function fetchOverviewByPath(objectPath) {
+        if (!objectPath || !serviceRegistered) {
+            return;
+        }
+        if (pendingOverviewPaths[objectPath]) {
+            const nextPend = Object.assign({}, pendingOverviewPaths);
+            delete nextPend[objectPath];
+            pendingOverviewPaths = nextPend;
+        }
+        markSessionOpened(objectPath);
+        const gen = requestGeneration;
+        const reply = callDeviceMethod(objectPath, "GetOverview", [locale]);
+        handlePendingReply(reply, function (val) {
+            if (ReconnectState.isStaleGeneration(gen, requestGeneration)) {
+                return;
+            }
+            try {
+                const snap = JSON.parse(String(val));
+                applySnapshot(snap, objectPath);
+                if (snap && snap.device && String(snap.device.id) === activeSectionDeviceId && activeSectionId.length > 0) {
+                    fetchSection(activeSectionDeviceId, activeSectionId);
+                }
+            } catch (err) {
+                errorText = tr("Invalid device snapshot: ", "Некорректный снимок устройства: ") + err;
+            }
+        }, function (msg) {
+            if (ReconnectState.isStaleGeneration(gen, requestGeneration)) {
+                return;
+            }
+            errorText = msg;
+        });
+    }
+
+    function fetchOverview(deviceId) {
+        const path = deviceIdToPath[String(deviceId || "")];
+        if (path) {
+            fetchOverviewByPath(path);
+        }
+    }
+
+    function fetchSection(deviceId, sectionId) {
+        const devId = String(deviceId || "");
+        const secId = String(sectionId || "");
+        activeSectionDeviceId = devId;
+        activeSectionId = secId;
+        if (!devId || !secId || !serviceRegistered) {
+            return;
+        }
+        const path = deviceIdToPath[devId];
+        if (!path) {
+            return;
+        }
+        markSessionOpened(path);
+        const gen = requestGeneration;
+        const reply = callDeviceMethod(path, "ReadSection", [secId, locale]);
+        handlePendingReply(reply, function (val) {
+            if (ReconnectState.isStaleGeneration(gen, requestGeneration)) {
+                return;
+            }
+            try {
+                const snap = JSON.parse(String(val));
+                applySnapshot(snap, path);
+            } catch (err) {
+                errorText = tr("Failed to read section: ", "Ошибка чтения раздела: ") + err;
+            }
+        }, function (msg) {
+            if (ReconnectState.isStaleGeneration(gen, requestGeneration)) {
+                return;
+            }
+            errorText = msg;
+        });
+    }
+
+    function readMetrics(deviceId, token) {
+        const devId = String(deviceId || "");
+        const path = deviceIdToPath[devId];
+        if (!path || !serviceRegistered) {
+            if (token) {
+                metricsReply(token, null);
+            }
+            return;
+        }
+        markSessionOpened(path);
+        const gen = requestGeneration;
+        const reply = callDeviceMethod(path, "ReadMetrics", [locale]);
+        handlePendingReply(reply, function (val) {
+            if (ReconnectState.isStaleGeneration(gen, requestGeneration)) {
+                return;
+            }
+            try {
+                const parsed = JSON.parse(String(val));
+                const list = Array.isArray(parsed)
+                    ? parsed
+                    : (parsed && Array.isArray(parsed.metrics) ? parsed.metrics : null);
+                if (!list) {
+                    if (token) {
+                        metricsReply(token, null);
+                    }
+                    return;
+                }
+                if (overviewsById[devId]) {
+                    const updated = Object.assign({}, overviewsById[devId], { metrics: list });
+                    const ovCopy = Object.assign({}, overviewsById);
+                    ovCopy[devId] = updated;
+                    overviewsById = ovCopy;
+                    rebuildOverviewsArray();
+                }
+                if (token) {
+                    metricsReply(token, list);
+                }
+            } catch (err) {
+                if (token) {
+                    metricsReply(token, null);
+                }
+            }
+        }, function (msg, errName) {
+            if (ReconnectState.isStaleGeneration(gen, requestGeneration)) {
+                return;
+            }
+            if (token) {
+                if (/busy/i.test(String(errName || "")) || /busy/i.test(String(msg || ""))) {
+                    metricsSkipped(token);
+                } else {
+                    metricsReply(token, null);
+                }
+            }
+        });
+    }
+
+    function setControl(deviceId, controlId, value, confirmed, expectsReconnect) {
+        const devId = String(deviceId || "");
+        const path = deviceIdToPath[devId];
+        if (!path || busy) {
+            return;
+        }
+        const gen = requestGeneration;
+        const reply = callDeviceMethod(path, "SetControl", [String(controlId), JSON.stringify(value), Boolean(confirmed), locale]);
+        if (!reply) {
+            return;
+        }
+        if (expectsReconnect) {
+            reconnectingDeviceId = devId;
+            reconnectingSawDrop = false;
+            reconnectGrace.interval = 8000;
+            reconnectGrace.restart();
+        }
+        markSessionOpened(path);
+        busy = true;
+        errorText = "";
+        handlePendingReply(reply, function (val) {
+            busy = false;
+            if (ReconnectState.isStaleGeneration(gen, requestGeneration)) {
+                if (!active) {
+                    closeSessionByPath(path);
+                }
+                return;
+            }
+            try {
+                const snap = JSON.parse(String(val));
+                applySnapshot(snap, path);
+                if (ReconnectState.shouldRestartPostAckGrace(reconnectingDeviceId, devId, expectsReconnect, reconnectingSawDrop)) {
+                    reconnectGrace.interval = 5000;
+                    reconnectGrace.restart();
+                }
+            } catch (err) {
+                errorText = tr("Failed to apply change: ", "Ошибка применения: ") + err;
+            }
+            if (!active && openedSessionPaths[path] && (!expectsReconnect || reconnectingDeviceId !== devId)) {
+                closeSessionByPath(path);
+            }
+        }, function (msg, _errName) {
+            busy = false;
+            if (ReconnectState.isStaleGeneration(gen, requestGeneration)) {
+                if (!active) {
+                    closeSessionByPath(path);
+                }
+                return;
+            }
+            if (ReconnectState.shouldSwallowWriteError(reconnectingDeviceId, devId, expectsReconnect, reconnectingSawDrop)) {
+                return;
+            }
+            errorText = msg;
+            if (active) {
+                // Rebuild editor from fresh snapshot on PRECONDITION_FAILED or write error
+                fetchOverviewByPath(path);
+                if (activeSectionDeviceId === devId && activeSectionId.length > 0) {
+                    fetchSection(devId, activeSectionId);
+                }
+            } else {
+                closeSessionByPath(path);
+            }
+        });
+    }
+
+    function invokeAction(deviceId, actionId, args, confirmed, expectsReconnect, background) {
+        const devId = String(deviceId || "");
+        const path = deviceIdToPath[devId];
+        if (!path || (!background && busy) || !serviceRegistered) {
+            return;
+        }
+        const gen = requestGeneration;
+        const reply = callDeviceMethod(
+            path,
+            "InvokeAction",
+            [String(actionId), JSON.stringify(args || ({})), Boolean(confirmed), locale]
+        );
+        if (!background) {
+            if (expectsReconnect) {
+                reconnectingDeviceId = devId;
+                reconnectingSawDrop = false;
+                reconnectGrace.interval = 8000;
+                reconnectGrace.restart();
+            }
+            busy = true;
+            errorText = "";
+        }
+        markSessionOpened(path);
+        handlePendingReply(reply, function (val) {
+            if (!background) {
+                busy = false;
+            }
+            if (ReconnectState.isStaleGeneration(gen, requestGeneration)) {
+                return;
+            }
+            try {
+                const snap = JSON.parse(String(val));
+                applySnapshot(snap, path);
+                if (!background && ReconnectState.shouldRestartPostAckGrace(reconnectingDeviceId, devId, expectsReconnect, reconnectingSawDrop)) {
+                    reconnectGrace.interval = 5000;
+                    reconnectGrace.restart();
+                }
+            } catch (err) {
+                if (!background) {
+                    errorText = tr("Action failed: ", "Ошибка действия: ") + err;
+                }
+            }
+        }, function (msg) {
+            if (!background) {
+                busy = false;
+            }
+            if (ReconnectState.isStaleGeneration(gen, requestGeneration)) {
+                return;
+            }
+            if (!background && ReconnectState.shouldSwallowWriteError(reconnectingDeviceId, devId, expectsReconnect, reconnectingSawDrop)) {
+                return;
+            }
+            if (!background) {
+                errorText = msg;
+                if (active) {
+                    fetchOverviewByPath(path);
+                    if (activeSectionDeviceId === devId && activeSectionId.length > 0) {
+                        fetchSection(devId, activeSectionId);
+                    }
+                }
+            }
+        });
+    }
+
+    function closeSessionByPath(objectPath) {
+        const path = String(objectPath || "");
+        if (!path) {
+            return;
+        }
+        if (openedSessionPaths[path]) {
+            const next = Object.assign({}, openedSessionPaths);
+            delete next[path];
+            openedSessionPaths = next;
+        }
+        callDeviceMethod(path, "CloseSession", []);
+    }
+
+    function closeSession(deviceId) {
+        const path = deviceIdToPath[String(deviceId || "")];
+        if (!path || !serviceRegistered) {
+            return;
+        }
+        if (!active && !openedSessionPaths[path]) {
+            return;
+        }
+        closeSessionByPath(path);
+    }
+
+    function closeAllOpenedSessions() {
+        const paths = Object.keys(openedSessionPaths || ({}));
+        openedSessionPaths = ({});
+        for (let i = 0; i < paths.length; ++i) {
+            callDeviceMethod(paths[i], "CloseSession", []);
+        }
+    }
+
+    onActiveChanged: {
+        bumpGeneration();
+        if (active) {
+            errorText = "";
+            assets.beginSession();
+            if (serviceRegistered) {
+                refreshDevices(true);
+            }
+        } else {
+            cancelPendingOverviewFetches();
+            closeAllOpenedSessions();
+        }
+    }
+
+    function handlePendingReply(reply, onSuccess, onError) {
+        if (!reply) {
+            const msg = tr("D-Bus call failed", "Ошибка D-Bus");
+            if (onError) {
+                onError(msg, "org.freedesktop.DBus.Error.ServiceUnknown");
+            } else {
+                errorText = msg;
+            }
+            return;
+        }
+        function process() {
+            if (reply.isError) {
+                const msg = (reply.error && reply.error.message)
+                    ? String(reply.error.message)
+                    : tr("D-Bus call failed", "Ошибка D-Bus");
+                const name = (reply.error && reply.error.name) ? String(reply.error.name) : "";
+                if (onError) {
+                    onError(msg, name);
+                } else {
+                    errorText = msg;
+                }
+            } else {
+                onSuccess(reply.value, reply.values);
+            }
+        }
+        if (reply.isFinished) {
+            process();
+        } else {
+            reply.finished.connect(process);
+        }
+    }
+
+    Timer {
+        id: overviewDebounceTimer
+        interval: 50
+        repeat: false
+        onTriggered: client.flushPendingOverviewFetches()
+    }
+
+    Timer {
+        id: reconnectGrace
+        objectName: "reconnectGrace"
+        interval: 8000
+        onTriggered: {
+            client.reconnectingDeviceId = "";
+            client.reconnectingSawDrop = false;
+            if (client.active) {
+                client.refreshDevices(false);
+            } else {
+                client.closeAllOpenedSessions();
+            }
+        }
+    }
+
+    Timer {
+        id: reconnectBannerDelay
+        interval: 1000
+        onTriggered: {
+            // Do not display an error banner when daemon is simply not installed/running on idle Sound tab.
+            if (client.activeSectionId.length > 0) {
+                client.errorText = client.tr(
+                    "Connection to open-audioctl daemon was lost.",
+                    "Потеряна связь со службой open-audioctl."
+                );
+            }
+        }
+    }
+
+    AudioBus {
+        id: bus
+        active: client.active
+        devicePaths: client.devicePaths
+
+        onRegisteredChanged: {
+            if (bus.registered) {
+                reconnectBannerDelay.stop();
+                client.errorText = "";
+                if (client.active) {
+                    client.refreshDevices(false);
+                }
+            } else {
+                client.clearAllDeviceState();
+                reconnectBannerDelay.restart();
+            }
+        }
+
+        onPathsChanged: function (paths) {
+            client.handleDevicePathsUpdated(paths);
+        }
+
+        onDriversReloaded: {
+            client.assets.clear();
+            if (client.active) {
+                client.refreshDevices(false);
+            }
+        }
+
+        onOverviewChanged: function (path) {
+            client.scheduleOverviewFetch(path);
+        }
+
+        onSectionChanged: function (path, sectionId) {
+            if (!client.active) {
+                return;
+            }
+            const devId = client.pathToDeviceId[path];
+            if (devId && devId === client.activeSectionDeviceId && sectionId === client.activeSectionId) {
+                client.fetchSection(devId, sectionId);
+            }
+        }
+
+        onAssetChanged: function (assetId) {
+            client.assets.ensure(assetId);
+        }
+    }
+
+    Component.onCompleted: {
+        if (active && serviceRegistered) {
+            refreshDevices(false);
+        }
+    }
+}

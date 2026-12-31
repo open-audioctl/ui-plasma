@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<kcfg xmlns="http://www.kde.org/standards/kcfg/1.0"
+      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:schemaLocation="http://www.kde.org/standards/kcfg/1.0
+      http://www.kde.org/standards/kcfg/1.0/kcfg.xsd">
+  <kcfgfile name=""/>
+
+  <group name="General">
+    <entry name="popupWidth" type="Int">
+      <default>392</default>
+      <min>340</min>
+      <max>540</max>
+    </entry>
+    <entry name="showOutputDevices" type="Bool">
+      <default>true</default>
+    </entry>
+    <entry name="showMicrophone" type="Bool">
+      <default>true</default>
+    </entry>
+    <entry name="showHeadsetArtwork" type="Bool">
+      <default>true</default>
+    </entry>
+    <entry name="showInlineNoiseSettings" type="Bool">
+      <default>true</default>
+    </entry>
+    <entry name="showFirmwareBanner" type="Bool">
+      <default>true</default>
+    </entry>
+    <entry name="middleClickAction" type="Enum">
+      <choices>
+        <choice name="ToggleMute"/>
+        <choice name="CycleAncMode"/>
+        <choice name="ToggleMicMute"/>
+      </choices>
+      <default>ToggleMute</default>
+    </entry>
+    <entry name="wheelChangesMicWithShift" type="Bool">
+      <default>true</default>
+    </entry>
+    <entry name="volumeFeedback" type="Bool">
+      <default>true</default>
+    </entry>
+    <entry name="confirmDisruptiveChanges" type="Bool">
+      <default>true</default>
+    </entry>
+    <entry name="autoSwitchToActiveOutput" type="Bool">
+      <default>true</default>
+    </entry>
+    <entry name="batteryPollIntervalSec" type="Int">
+      <default>12</default>
+      <min>5</min>
+      <max>120</max>
+    </entry>
+    <entry name="showHeadsetInTooltip" type="Bool">
+      <default>true</default>
+    </entry>
+    <entry name="checkFirmwareOnConnect" type="Bool">
+      <default>true</default>
+    </entry>
+    <entry name="networkProxy" type="String"><default></default></entry>
+  </group>
+</kcfg>

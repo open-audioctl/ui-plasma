@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 156" width="800" height="156" role="img" aria-label="open-audioctl/ui-plasma">
+  <defs>
+    <linearGradient id="lg_bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0f172a"/>
+      <stop offset="100%" stop-color="#1e293b"/>
+    </linearGradient>
+    <linearGradient id="lg" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#60a5fa"/>
+      <stop offset="55%" stop-color="#3b82f6"/>
+      <stop offset="100%" stop-color="#1d4ed8"/>
+    </linearGradient>
+  </defs>
+
+  <g transform="translate(18, 18)">
+    
+    <rect x="0" y="0" width="120" height="120" rx="26" fill="url(#lg_bg)"/><rect x="1.5" y="1.5" width="117" height="117" rx="25" fill="none" stroke="url(#lg)" stroke-width="2" opacity="0.55"/>
+    <!-- Hardware bus pins (USB / BT / HID / D-Bus) -->
+    <g stroke="#60a5fa" stroke-width="3.2" stroke-linecap="round" opacity="0.78">
+      <line x1="12" y1="62" x2="21" y2="62"/>
+      <line x1="12" y1="74" x2="21" y2="74"/>
+      <line x1="12" y1="86" x2="21" y2="86"/>
+      <line x1="99" y1="62" x2="108" y2="62"/>
+      <line x1="99" y1="74" x2="108" y2="74"/>
+      <line x1="99" y1="86" x2="108" y2="86"/>
+    </g>
+    <!-- Unlocked shackle (open on the right: proprietary lock broken open) -->
+    <path d="M 38 51 L 38 35 A 22 22 0 0 1 80 28"
+          fill="none" stroke="url(#lg)" stroke-width="8.5" stroke-linecap="round"/>
+    <!-- Lock / hardware controller chassis -->
+    <rect x="22" y="48" width="76" height="52" rx="14"
+          fill="#0b1120" stroke="#f8fafc" stroke-width="4.5"/>
+    <!-- Universal audio I/O waveform (headphones, earbuds, mics, DACs) -->
+    <g stroke-linecap="round">
+      <line x1="36" y1="71" x2="36" y2="77" stroke="#60a5fa" stroke-width="5.5"/>
+      <line x1="48" y1="62" x2="48" y2="86" stroke="#60a5fa" stroke-width="5.5"/>
+      <line x1="60" y1="56" x2="60" y2="92" stroke="#ffffff" stroke-width="6"/>
+      <line x1="72" y1="63" x2="72" y2="85" stroke="#3b82f6" stroke-width="5.5"/>
+      <line x1="84" y1="69" x2="84" y2="79" stroke="#1d4ed8" stroke-width="5.5"/>
+    </g>
+    
+  </g>
+
+  <text x="166" y="74" font-family="DejaVu Sans, sans-serif" font-size="34" font-weight="700" letter-spacing="-0.5"><tspan fill="#64748b" font-weight="600">open-audioctl/</tspan><tspan fill="url(#lg)">ui-plasma</tspan></text>
+  <text x="166" y="106" font-family="DejaVu Sans, sans-serif" font-size="16" font-weight="500" fill="#64748b">Native KDE Plasma 6 volume, mixer &amp; audio hardware widget</text>
+
+  <!-- Accent bar + subtle protocol tagline -->
+  <rect x="166" y="121" width="160" height="4" rx="2" fill="url(#lg)"/>
+  <text x="338" y="127" font-family="JetBrains Mono, DejaVu Sans Mono, monospace" font-size="12" fill="#64748b">v1.0 · open protocol · no vendor apps</text>
+</svg>

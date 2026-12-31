@@ -1,0 +1,24 @@
+{
+  "KPackageStructure": "Plasma/Applet",
+  "KPlugin": {
+    "Authors": [
+      {
+        "Email": "maintainers@open-audioctl.invalid",
+        "Name": "open-audioctl contributors"
+      }
+    ],
+    "Category": "Utilities",
+    "Description": "System volume, application mixer and audio device controls",
+    "Description[ru]": "Громкость системы, микшер приложений и управление аудиоустройствами",
+    "Icon": "audio-volume-high",
+    "Id": "io.github.open_audioctl.plasma",
+    "License": "LicenseRef-MITNC-1.1",
+    "Name": "Sound and Audio Devices",
+    "Name[ru]": "Звук и аудиоустройства",
+    "Version": "1.0.0",
+    "Website": "https://github.com/open-audioctl/ui-plasma"
+  },
+  "X-Plasma-API-Minimum-Version": "6.0",
+  "X-Plasma-NotificationArea": true,
+  "X-Plasma-NotificationAreaCategory": "Hardware"
+}
