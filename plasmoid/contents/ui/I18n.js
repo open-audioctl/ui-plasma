@@ -1,14 +1,50 @@
 .pragma library
+.import "Translations.js" as Translations
 
-// Shell-only UI localization helper using KDE i18nd (explicit domain, zero missing-domain warnings),
-// with Russian/English fallback when no compiled translation catalog is installed.
-// Device names, controls, notices, and section labels always come localized from the daemon.
-
+// Device names, controls, notices, and section labels come localized from the daemon.
 const TRANSLATION_DOMAIN = "plasma_applet_io.github.open_audioctl.plasma";
 
-function isRussianLocale() {
-    const name = String(Qt.locale().name || "").toLowerCase();
-    return name === "ru" || name.startsWith("ru_") || name.startsWith("ru-");
+function localeFallbackChain(rawName) {
+    const parts = String(rawName || "").trim().split(/[.@]/)[0].split(/[-_]/);
+    const language = parts[0].toLowerCase();
+    if (!/^[a-z]{2,3}$/.test(language)) {
+        return ["en"];
+    }
+
+    const normalized = [language];
+    for (let i = 1; i < parts.length; i++) {
+        const part = parts[i];
+        if (/^[a-z]{4}$/i.test(part)) {
+            normalized.push(part[0].toUpperCase() + part.slice(1).toLowerCase());
+        } else if (/^(?:[a-z]{2}|\d{3})$/i.test(part)) {
+            normalized.push(part.toUpperCase());
+        }
+    }
+
+    const chain = [];
+    while (normalized.length > 1) {
+        chain.push(normalized.join("-"));
+        normalized.pop();
+    }
+    chain.push(language);
+    if (language !== "en") {
+        chain.push("en");
+    }
+    return chain;
+}
+
+function fallbackText(enText, ruText) {
+    const chain = localeFallbackChain(Qt.locale().name);
+    for (const tag of chain) {
+        const catalog = Translations.CATALOGS[tag];
+        if (catalog && Object.prototype.hasOwnProperty.call(catalog, enText)) {
+            return catalog[enText];
+        }
+        if (tag === "ru" && ruText) {
+            return ruText;
+        }
+    }
+    return enText;
 }
 
 function tr(i18ndFn, enText, ruText) {
@@ -18,25 +54,21 @@ function tr(i18ndFn, enText, ruText) {
             return translated;
         }
     }
-    return (ruText && isRussianLocale()) ? ruText : enText;
+    return fallbackText(enText, ruText);
 }
 
 function tr1(i18ndFn, enTemplate, ruTemplate, arg1) {
+    const value = String(arg1);
     if (typeof i18ndFn === "function") {
         const translated = i18ndFn(TRANSLATION_DOMAIN, enTemplate, arg1);
-        const enFilled = enTemplate.replace("%1", String(arg1));
-        if (translated && translated !== enFilled) {
+        const enFilled = enTemplate.replace(/%1/g, () => value);
+        if (translated && translated !== enFilled && translated !== enTemplate) {
             return translated;
         }
     }
-    const base = (ruTemplate && isRussianLocale()) ? ruTemplate : enTemplate;
-    return base.replace("%1", String(arg1));
+    return fallbackText(enTemplate, ruTemplate).replace(/%1/g, () => value);
 }
 
 function sessionLocaleTag() {
-    const name = String(Qt.locale().name || "").trim();
-    if (!name || name === "C" || name === "POSIX") {
-        return "en";
-    }
-    return name;
+    return localeFallbackChain(Qt.locale().name)[0];
 }
