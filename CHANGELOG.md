@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.1.1] - 2026-12-31
+
+### Fixed
+- Release version metadata (`metadata.json`, `PKGBUILD`, `CHANGELOG.md`).
+
+## [1.1.0] - 2026-12-31
+
+### Added
+- 15-language UI shell translations (`Translations.js`) and automatic system locale fallback chain (`I18n.js`).
+
 ## [1.0.0] - 2026-12-31
 
 ### Added

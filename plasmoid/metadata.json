@@ -15,7 +15,7 @@
     "License": "LicenseRef-MITNC-1.1",
     "Name": "Sound and Audio Devices",
     "Name[ru]": "Звук и аудиоустройства",
-    "Version": "1.0.0",
+    "Version": "1.1.1",
     "Website": "https://github.com/open-audioctl/ui-plasma"
   },
   "X-Plasma-API-Minimum-Version": "6.0",
