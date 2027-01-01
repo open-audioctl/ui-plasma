@@ -113,6 +113,10 @@ QQC2.Popup {
     }
 
     function readSlotsFromSection() {
+        if (initialized || sectionSnapshot?.deviceId !== deviceId || sectionSnapshot?.sectionId !== sectionId) {
+            return;
+        }
+        activeSlot = findControlValue("link_mode", "mute_sync") === "mic_color" ? "mic" : "unmuted";
         slotColors = {
             "unmuted": colorToHex(Qt.rgba(
                 Number(findControlValue("unmuted_r", 34)) / 255,
@@ -128,6 +132,7 @@ QQC2.Popup {
                 Number(findControlValue("mic_b", 248)) / 255, 1))
         };
         loadSlotIntoHandles(activeSlot);
+        initialized = true;
     }
 
     function openFor(targetDeviceId, targetSectionId) {
@@ -135,20 +140,11 @@ QQC2.Popup {
         sectionId = String(targetSectionId || "");
         initialized = false;
         readSlotsFromSection();
-        const mode = String(findControlValue("link_mode", "mute_sync"));
-        activeSlot = mode === "mic_color" ? "mic" : "unmuted";
-        loadSlotIntoHandles(activeSlot);
-        initialized = sectionSnapshot !== null
-            && String(sectionSnapshot.deviceId || "") === deviceId
-            && String(sectionSnapshot.sectionId || "") === sectionId;
         open();
     }
 
     onSectionSnapshotChanged: {
-        if (opened && !initialized && sectionSnapshot
-                && String(sectionSnapshot.deviceId || "") === deviceId
-                && String(sectionSnapshot.sectionId || "") === sectionId) {
-            initialized = true;
+        if (visible) {
             readSlotsFromSection();
         }
     }
@@ -181,7 +177,7 @@ QQC2.Popup {
                 objectName: "color-slot-mic"
                 flat: true
                 display: PC.AbstractButton.IconOnly
-                text: picker.tr("Microphone color (Mic lighting mode)", "Цвет микрофона (режим «Подсветка микрофона»)")
+                text: picker.tr("Manually match the boom arm to the microphone color", "Подобрать цвет пантографа под микрофон вручную")
                 PC.ToolTip.text: text
                 PC.ToolTip.visible: hovered
                 onClicked: {
@@ -369,6 +365,7 @@ QQC2.Popup {
 
             PC.ToolButton {
                 objectName: "color-picker-apply"
+                enabled: picker.initialized && picker.sectionSnapshot !== null
                 flat: true
                 icon.name: "dialog-ok-apply"
                 display: PC.AbstractButton.IconOnly

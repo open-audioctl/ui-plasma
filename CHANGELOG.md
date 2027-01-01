@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.2.7] - 2027-01-01
+
+### Fixed
+- Device subtitles have space inside the hover frame and stay aligned with the device name.
+- The boom arm color picker selects the saved color mode when settings arrive after opening.
+
 ## [1.2.6] - 2027-01-01
 
 ### Changed

@@ -797,6 +797,16 @@ TestCase {
         }
         compare(findChild(micCard, "device-artwork-frame").width, findChild(outCard, "device-artwork-frame").width);
         compare(findChild(micCard, "subtitle-shortcut").text, "BM66PRO");
+        for (const card of [outCard, micCard]) {
+            const shortcut = findChild(card, "subtitle-shortcut");
+            const content = shortcut.contentItem;
+            const x = content.mapToItem(card, 0, 0).x;
+            mouseMove(shortcut, shortcut.width / 2, shortcut.height / 2);
+            tryCompare(shortcut, "hovered", true);
+            verify(content.x > 0 && content.x + content.width < shortcut.width);
+            compare(content.mapToItem(card, 0, 0).x, x);
+            compare(x, findChild(card, "device-name").mapToItem(card, 0, 0).x);
+        }
         verify(findChild(micCard, "inline-level-value").visible);
         compare(findChild(micCard, "inline-level-value").text, "18 дБ");
         verify(!findChild(micCard, "metrics-row").visible);
@@ -830,6 +840,18 @@ TestCase {
         const picker = findChild(popup, "card-color-picker");
         verify(picker !== null);
         tryVerify(function () { return picker.opened; });
+
+        // The first section reply can arrive after the popup has finished opening.
+        verify(!findChild(picker, "color-picker-apply").enabled);
+        popup.sectionSnapshot = {
+            deviceId: "dev-mic-1", sectionId: "boom-link",
+            groups: [{ controls: [
+                { id: "link_mode", value: "mic_color" },
+                { id: "mic_r", value: 255 }, { id: "mic_g", value: 128 }, { id: "mic_b", value: 0 }
+            ] }]
+        };
+        tryCompare(picker, "activeSlot", "mic");
+        compare(picker.pickedHex, "#ff8000");
 
         // Switch to muted-color slot, set hue to cyan, apply -> 3 range writes for muted_rgb.
         mouseClick(findChild(picker, "color-slot-muted"));

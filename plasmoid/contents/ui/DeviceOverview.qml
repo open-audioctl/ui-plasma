@@ -170,11 +170,9 @@ ColumnLayout {
                 visible: overview.subtitle.length > 0 && overview.shortcutId.length > 0
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
+                // Let the frame extend into the gap so the text stays aligned with the title.
+                Layout.leftMargin: -Math.min(leftPadding, Kirigami.Units.mediumSpacing)
                 flat: true
-                leftPadding: 0
-                rightPadding: Kirigami.Units.smallSpacing
-                topPadding: 1
-                bottomPadding: 1
                 text: overview.subtitle
                 Accessible.name: deviceNameLabel.text + ", " + text
                 PC.ToolTip.text: overview.lightingSection && overview.shortcutId === "boom-link"
