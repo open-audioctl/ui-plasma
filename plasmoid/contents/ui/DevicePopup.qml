@@ -83,9 +83,10 @@ PlasmaExtras.Representation {
             return;
         }
         const id = target.device.id;
-        const card = outputDeviceCard.deviceId === id ? outputDeviceCard
-            : inputDeviceCard.deviceId === id ? inputDeviceCard
-            : extraCards.itemAt(additionalHardware.findIndex(s => s.device.id === id)) as DeviceOverview;
+        const cardId = id === pairedBoomSnapshot?.device.id ? pairedMicrophone.device.id : id;
+        const card = outputDeviceCard.deviceId === cardId ? outputDeviceCard
+            : inputDeviceCard.deviceId === cardId ? inputDeviceCard
+            : extraCards.itemAt(unpairedHardware.findIndex(s => s.device.id === cardId)) as DeviceOverview;
         if (!card || !card.visible) {
             return;
         }
@@ -181,7 +182,7 @@ PlasmaExtras.Representation {
                 }
             }
         }
-        return systemFallback || list[0];
+        return systemFallback || list.find(s => s?.device?.kind === "microphone") || list[0];
     }
 
     readonly property var inputSwitcherDevices: {
@@ -242,23 +243,20 @@ PlasmaExtras.Representation {
     // A package can unlock several devices, including ones without a Pulse node.
     readonly property var additionalHardware: ListUtil.toList(overviews).filter(s => ListUtil.isHardwareDriver(s)
         && s.device.id !== primaryOutputSnapshot?.device.id && s.device.id !== independentInputSnapshot?.device.id)
-    // Linked boom arm paired with microphone (both expose the boom-link lighting section).
-    // Shown together with microphone on one row, never as a separate stacked card.
-    readonly property int pairedBoomIndex: {
+    // Prefer a microphone with its own lighting settings. Other microphones use the arm's section.
+    readonly property var pairedMicrophone: {
         const mic = independentInputSnapshot;
-        if (!mic || ListUtil.toList(mic.sections).every(s => String(s.id) !== "boom-link")) {
-            return -1;
+        const linked = s => s?.device?.kind === "microphone" && s.sections?.some(section => section.id === "boom-link");
+        if (linked(mic)) {
+            return mic;
         }
-        for (let i = 0; i < additionalHardware.length; ++i) {
-            const s = additionalHardware[i];
-            if (s && ListUtil.toList(s.sections).some(x => String(x.id) === "boom-link")) {
-                return i;
-            }
-        }
-        return -1;
+        return ListUtil.toList(overviews).find(linked)
+            || (mic?.device?.kind === "microphone" ? mic : null)
+            || (primaryOutputSnapshot?.device?.kind === "microphone" ? primaryOutputSnapshot : null);
     }
-    readonly property var pairedBoomSnapshot: pairedBoomIndex >= 0 ? additionalHardware[pairedBoomIndex] : null
-    readonly property var unpairedHardware: additionalHardware.filter((_, idx) => idx !== pairedBoomIndex)
+    readonly property var pairedBoomSnapshot: pairedMicrophone ? additionalHardware.find(s =>
+        s.device.kind === "audio_interface" && s.connected !== false && s.sections?.some(section => section.id === "boom-link")) || null : null
+    readonly property var unpairedHardware: additionalHardware.filter(s => s !== pairedBoomSnapshot)
     readonly property string headerTitle: section
         ? String(section.title || "")
         : (activeDeviceSnapshot && activeDeviceSnapshot.device
@@ -613,47 +611,22 @@ PlasmaExtras.Representation {
                     objectName: "output-device-card"
                     visible: page.soundPage && page.primaryOutputSnapshot !== null
                     snapshot: page.primaryOutputSnapshot
-                    switcherDevices: page.overviews
+                    switcherDevices: ListUtil.toList(page.overviews).filter(s => ListUtil.toList(s?.outputNames).length > 0)
                     onDeviceSwitchRequested: function (deviceId) {
                         page.selectManualDevice(deviceId);
                     }
                 }
 
-                // Microphone block: alone full-width if no paired boom arm, or left half of
-                // one shared row with the boom arm on its right half.
-                GridLayout {
-                    id: deviceCardsGrid
-                    objectName: "device-cards-grid"
-                    visible: page.soundPage && (page.independentInputSnapshot !== null || page.pairedBoomSnapshot !== null)
-                    Layout.fillWidth: true
-                    columns: page.pairedBoomSnapshot !== null ? 2 : 1
-                    uniformCellWidths: true
-                    columnSpacing: Kirigami.Units.smallSpacing
-                    rowSpacing: Kirigami.Units.smallSpacing
-
-                    PopupDeviceCard {
-                        id: inputDeviceCard
-                        objectName: "input-device-card"
-                        inCompactGrid: page.pairedBoomSnapshot !== null
-                        Layout.columnSpan: 1
-                        visible: page.soundPage && page.independentInputSnapshot !== null
-                        snapshot: page.independentInputSnapshot
-                        switcherDevices: page.inputSwitcherDevices.length > 1 ? page.inputSwitcherDevices : []
-                        onDeviceSwitchRequested: function (deviceId) {
-                            page.selectManualInputDevice(deviceId);
-                        }
-                    }
-
-                    PopupDeviceCard {
-                        id: pairedBoomCard
-                        objectName: "paired-boom-card"
-                        inCompactGrid: true
-                        visible: page.soundPage && page.pairedBoomSnapshot !== null
-                        snapshot: page.pairedBoomSnapshot
+                PopupDeviceCard {
+                    id: inputDeviceCard
+                    objectName: "input-device-card"
+                    visible: page.soundPage && page.independentInputSnapshot !== null
+                    snapshot: page.independentInputSnapshot
+                    switcherDevices: page.inputSwitcherDevices
+                    onDeviceSwitchRequested: function (deviceId) {
+                        page.selectManualInputDevice(deviceId);
                     }
                 }
-
-                // Unrelated additional hardware stays in its own full-width cards below.
                 Repeater {
                     id: extraCards
                     model: page.unpairedHardware.length
@@ -796,31 +769,33 @@ PlasmaExtras.Representation {
 
     component PopupDeviceCard: DeviceOverview {
         id: deviceCard
-        property bool inCompactGrid: false
         Layout.fillWidth: true
         Layout.minimumWidth: 0
-        Layout.alignment: inCompactGrid ? Qt.AlignTop : Qt.AlignVCenter
-        compactCard: inCompactGrid
+        pairedBoom: deviceCard.snapshot && deviceCard.snapshot === page.pairedMicrophone ? page.pairedBoomSnapshot : null
+        function sectionDeviceId(sectionId) {
+            return sectionId === "boom-link" && pairedBoom && !sections.some(s => s.id === sectionId)
+                ? pairedBoom.device.id : deviceId;
+        }
         artworkSource: page.assetForSnapshot(deviceCard.snapshot)
         showArtwork: page.showHeadsetArtwork
-        showInlineControls: inCompactGrid ? false : page.showInlineNoiseSettings
+        showInlineControls: page.showInlineNoiseSettings
         showUpdateBanner: page.showFirmwareBanner
         suppressDriverNotice: offers.hasOffers
         busy: page.busy || page.pendingConfirm !== null
         translations: page.translations
         onSectionRequested: function (sectionId, fromHub) {
             if (deviceCard.snapshot && deviceCard.snapshot.device) {
-                page.openSectionFor(deviceCard.snapshot.device.id, sectionId, fromHub);
+                page.openSectionFor(deviceCard.sectionDeviceId(sectionId), sectionId, fromHub);
             }
         }
         onLightToggleRequested: function (currentOn) {
-            if (deviceCard.snapshot && deviceCard.snapshot.device) {
-                page.requestControlWrite(String(deviceCard.snapshot.device.id), "light_on", !currentOn, null, false);
+            if (deviceCard.lightingDevice) {
+                page.requestControlWrite(deviceCard.lightingDevice.device.id, "light_on", !currentOn, null, false);
             }
         }
         onColorWheelRequested: function (sectionId) {
             if (deviceCard.snapshot && deviceCard.snapshot.device) {
-                const devId = String(deviceCard.snapshot.device.id);
+                const devId = deviceCard.sectionDeviceId(sectionId);
                 page.activeColorTargetDeviceId = devId;
                 page.activeColorTargetSectionId = String(sectionId);
                 // Reuse the section fetch channel without navigating away from the overview.

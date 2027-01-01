@@ -2,6 +2,11 @@
 
 All notable changes to this project will be documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.2.6] - 2027-01-01
+
+### Changed
+- Microphones use the same full-width header as headphones. A linked boom arm appears under the microphone name with a shortcut to lighting settings. Gain, color, light power and device settings share one row.
+
 ## [1.2.5] - 2027-01-01
 
 ### Changed

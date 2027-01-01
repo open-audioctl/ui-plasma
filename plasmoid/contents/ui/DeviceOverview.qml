@@ -14,7 +14,7 @@ ColumnLayout {
     property string artworkSource: ""
     property bool showArtwork: true
     property bool showInlineControls: true
-    property bool compactCard: false
+    property var pairedBoom: null
     property bool showUpdateBanner: true
     property bool suppressDriverNotice: false
     readonly property alias heading: deviceNameLabel
@@ -42,28 +42,26 @@ ColumnLayout {
         : "audio-headphones"
     readonly property var metrics: ListUtil.toList(snapshot ? snapshot.metrics : null)
     readonly property bool singleInlineBattery: metrics.length === 1 && String(metrics[0].kind) === "battery"
-    readonly property bool showMetricsRow: metrics.length > 1 || (metrics.length === 1 && !singleInlineBattery)
+    readonly property var inlineLevel: isMicrophone && metrics.length === 1 && metrics[0].kind === "level" ? metrics[0] : null
+    readonly property bool showMetricsRow: metrics.length > 0 && !singleInlineBattery && !inlineLevel
     readonly property var sections: ListUtil.toList(snapshot ? snapshot.sections : null)
     readonly property bool hasSections: sections.length > 0
     readonly property bool hasSectionBadge: sections.some(function (s) {
-        return Boolean(s && s.badge === true);
+        return Boolean(s && s.badge === true && s.id !== "boom-link");
     })
     readonly property bool isMicrophone: String(descriptor ? descriptor.kind || "" : "") === "microphone"
-    readonly property bool boomLightOn: {
-        for (const s of sections) {
-            if (s && String(s.id) === "boom-link") {
-                return Boolean(s.badge === true);
-            }
+    readonly property var lightingDevice: pairedBoom || (!isMicrophone ? snapshot : null)
+    readonly property var lightingSection: ListUtil.toList(lightingDevice?.sections).find(s => s.id === "boom-link") || null
+    readonly property bool boomLightOn: lightingSection?.badge === true
+    readonly property string shortcutId: pairedBoom ? "boom-link" : String(snapshot?.subtitleSectionId || "")
+    readonly property string subtitle: {
+        if (!pairedBoom) {
+            return isMicrophone && shortcutId === "boom-link" ? "" : String(snapshot?.subtitle || "");
         }
-        return false;
-    }
-    readonly property string colorPickerSectionId: {
-        for (const s of sections) {
-            if (s && String(s.id) === "boom-link") {
-                return String(s.id);
-            }
-        }
-        return "";
+        const name = String(pairedBoom.device.displayName);
+        const prefix = String(descriptor?.vendor || "").toLowerCase() + " ";
+        return prefix.length > 1 && name.toLowerCase().startsWith(prefix)
+            && String(descriptor.displayName).toLowerCase().startsWith(prefix) ? name.slice(prefix.length) : name;
     }
     readonly property string primaryChoiceId: (snapshot && snapshot.primaryChoiceId)
         ? String(snapshot.primaryChoiceId)
@@ -96,21 +94,21 @@ ColumnLayout {
         });
     }
 
-    spacing: compactCard ? Kirigami.Units.smallSpacing : Kirigami.Units.mediumSpacing
+    spacing: Kirigami.Units.mediumSpacing
 
     Kirigami.Separator {
         Layout.fillWidth: true
     }
 
-    // Hero Row: Artwork (zoomed into frame) + Name/Subtitle + Single Battery + Switcher + Gear
+    // Shared device header with artwork, name, optional inline reading and actions.
     RowLayout {
         Layout.fillWidth: true
-        spacing: overview.compactCard ? 2 : Kirigami.Units.mediumSpacing
+        spacing: Kirigami.Units.mediumSpacing
 
         Item {
             id: artworkFrame
             objectName: "device-artwork-frame"
-            Layout.preferredWidth: Kirigami.Units.gridUnit * (overview.compactCard ? 1.5 : 2.75)
+            Layout.preferredWidth: Kirigami.Units.gridUnit * 2.75
             Layout.preferredHeight: Layout.preferredWidth
             clip: true
 
@@ -147,9 +145,8 @@ ColumnLayout {
                 text: overview.descriptor ? String(overview.descriptor.displayName || "") : ""
                 textFormat: Text.PlainText
                 font.weight: Font.DemiBold
-                font.pointSize: overview.compactCard ? Kirigami.Theme.smallFont.pointSize : Kirigami.Theme.defaultFont.pointSize
-                wrapMode: overview.compactCard ? Text.NoWrap : Text.Wrap
-                maximumLineCount: overview.compactCard ? 1 : -1
+                font.pointSize: Kirigami.Theme.defaultFont.pointSize
+                wrapMode: Text.Wrap
                 elide: Text.ElideRight
                 Accessible.role: Accessible.Heading
                 Accessible.name: text
@@ -168,9 +165,9 @@ ColumnLayout {
             }
 
             PC.ToolButton {
-            id: subtitleShortcut
-            objectName: "subtitle-shortcut"
-            visible: !overview.compactCard && Boolean(overview.snapshot && overview.snapshot.subtitle && overview.snapshot.subtitleSectionId)
+                id: subtitleShortcut
+                objectName: "subtitle-shortcut"
+                visible: overview.subtitle.length > 0 && overview.shortcutId.length > 0
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
                 flat: true
@@ -178,15 +175,13 @@ ColumnLayout {
                 rightPadding: Kirigami.Units.smallSpacing
                 topPadding: 1
                 bottomPadding: 1
-                text: (overview.snapshot && overview.snapshot.subtitle) ? String(overview.snapshot.subtitle) : ""
+                text: overview.subtitle
                 Accessible.name: deviceNameLabel.text + ", " + text
-                PC.ToolTip.text: String(overview.snapshot ? overview.snapshot.subtitle || "" : "") + " — " + overview.tr("open boom arm lighting settings", "открыть настройки подсветки пантографа")
+                PC.ToolTip.text: overview.lightingSection && overview.shortcutId === "boom-link"
+                    ? overview.lightingDevice.device.displayName + " · " + overview.lightingSection.title
+                    : text
                 PC.ToolTip.visible: hovered
-                onClicked: {
-                    if (overview.snapshot && overview.snapshot.subtitleSectionId) {
-                        overview.sectionRequested(String(overview.snapshot.subtitleSectionId), false);
-                    }
-                }
+                onClicked: overview.sectionRequested(overview.shortcutId, false)
 
                 contentItem: RowLayout {
                     spacing: Kirigami.Units.smallSpacing
@@ -210,10 +205,10 @@ ColumnLayout {
             PC.Label {
                 id: subtitlePlain
                 objectName: "subtitle-plain"
-                visible: Boolean(overview.snapshot && overview.snapshot.subtitle && !overview.snapshot.subtitleSectionId)
+                visible: overview.subtitle.length > 0 && overview.shortcutId.length === 0
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
-                text: (overview.snapshot && overview.snapshot.subtitle) ? String(overview.snapshot.subtitle) : ""
+                text: overview.subtitle
                 font: Kirigami.Theme.smallFont
                 opacity: 0.78
                 elide: Text.ElideRight
@@ -267,6 +262,18 @@ ColumnLayout {
             }
         }
 
+        PC.Label {
+            objectName: "inline-level-value"
+            visible: overview.inlineLevel !== null
+            text: String(overview.inlineLevel?.valueText || "—")
+            font.weight: Font.DemiBold
+            opacity: overview.inlineLevel?.state === "unavailable" ? 0.48 : 1
+            Accessible.name: String(overview.inlineLevel?.label || "") + " " + text
+            HoverHandler { id: levelHover }
+            PC.ToolTip.text: String(overview.inlineLevel?.tooltip || overview.inlineLevel?.label || "")
+            PC.ToolTip.visible: levelHover.hovered && Boolean(overview.inlineLevel?.tooltip || overview.inlineLevel?.label)
+        }
+
         // Device switcher button
         PC.ToolButton {
             id: deviceSwitcherBtn
@@ -307,34 +314,22 @@ ColumnLayout {
             }
         }
 
-        // Card-edge RGB color wheel icon (no text; full hint on hover; opens color picker popup)
         PC.ToolButton {
             id: cardColorWheelButton
             objectName: "card-color-wheel-button"
-            visible: overview.colorPickerSectionId.length > 0
+            visible: overview.lightingSection !== null
             flat: true
             display: PC.AbstractButton.IconOnly
-            implicitWidth: Kirigami.Units.gridUnit * 1.15
-            implicitHeight: Kirigami.Units.gridUnit * 1.6
-            leftPadding: 2
-            rightPadding: 2
-            property string sectionTitle: {
-                const secs = overview.sections;
-                for (const s of secs) {
-                    if (s && String(s.id) === overview.colorPickerSectionId) {
-                        return String(s.title || "");
-                    }
-                }
-                return overview.tr("Boom arm lighting", "Подсветка пантографа");
-            }
-            text: sectionTitle
+            text: String(overview.lightingSection?.title || "")
             Accessible.name: text
-            PC.ToolTip.text: sectionTitle + (overview.snapshot && overview.snapshot.subtitle ? " · " + String(overview.snapshot.subtitle) : "") + " — " + overview.tr("click to pick color; modes and effects in settings", "нажмите, чтобы выбрать цвет; режимы и эффекты — в настройках")
+            PC.ToolTip.text: overview.tr("Pick color", "Выбрать цвет")
+                + (overview.lightingDevice?.subtitle ? " · " + overview.lightingDevice.subtitle : "")
             PC.ToolTip.visible: hovered
-            PC.ToolTip.delay: Kirigami.Units.toolTipDelay
-            onClicked: overview.colorWheelRequested(overview.colorPickerSectionId)
+            onClicked: overview.colorWheelRequested(overview.lightingSection.id)
 
             contentItem: Item {
+                implicitWidth: Kirigami.Units.iconSizes.smallMedium
+                implicitHeight: implicitWidth
                 Image {
                     anchors.centerIn: parent
                     width: Kirigami.Units.iconSizes.smallMedium
@@ -346,19 +341,14 @@ ColumnLayout {
             }
         }
 
-        // Icon-only boom light on/off button on the boom card edge (hover hint carries all text)
         PC.ToolButton {
             id: cardLightToggleButton
             objectName: "card-light-toggle-button"
-            visible: overview.colorPickerSectionId.length > 0 && !overview.isMicrophone
+            visible: overview.lightingSection !== null
             flat: true
-            icon.name: overview.boomLightOn ? "flashlight-on" : "flashlight-off"
+            icon.name: overview.boomLightOn ? "brightness-high" : "brightness-low"
             display: PC.AbstractButton.IconOnly
             opacity: overview.boomLightOn ? 1.0 : 0.55
-            implicitWidth: Kirigami.Units.gridUnit * 1.15
-            implicitHeight: Kirigami.Units.gridUnit * 1.6
-            leftPadding: 2
-            rightPadding: 2
             text: overview.boomLightOn
                 ? overview.tr("Turn boom arm light off", "Выключить подсветку пантографа")
                 : overview.tr("Turn boom arm light on", "Включить подсветку пантографа")
@@ -377,9 +367,9 @@ ColumnLayout {
             flat: true
             icon.name: "configure"
             display: PC.AbstractButton.IconOnly
-            implicitWidth: overview.compactCard ? Kirigami.Units.gridUnit * 1.15 : Kirigami.Units.gridUnit * 2.2
-            leftPadding: overview.compactCard ? 2 : Kirigami.Units.smallSpacing
-            rightPadding: overview.compactCard ? 2 : Kirigami.Units.smallSpacing
+            implicitWidth: Kirigami.Units.gridUnit * 2.2
+            leftPadding: Kirigami.Units.smallSpacing
+            rightPadding: Kirigami.Units.smallSpacing
             text: overview.tr("Device settings", "Настройки устройства")
             PC.ToolTip.text: text
             PC.ToolTip.visible: hovered
@@ -404,7 +394,7 @@ ColumnLayout {
         id: metricsRow
         objectName: "metrics-row"
         Layout.fillWidth: true
-        visible: overview.showMetricsRow && !overview.compactCard
+        visible: overview.showMetricsRow
         uniformCellSizes: overview.metrics.length <= 3
         spacing: Kirigami.Units.smallSpacing
 

@@ -773,8 +773,10 @@ TestCase {
                 { id: "boom-link", title: "Lighting", subtitle: "Color sync and effects", icon: "color-picker", badge: true }
             ]
         };
-        // Even if boom arm precedes mic in overviews, mic must occupy left cell of first row.
+        // Discovery order must not turn a lighting accessory into an output card.
         const micSnap = makeMicrophoneSnapshot();
+        micSnap.device.vendor = "fifine";
+        micSnap.device.displayName = "FIFINE AM8";
         micSnap.subtitle = "Boom arm: Mute sync";
         micSnap.subtitleSectionId = "boom-link";
         micSnap.sections = [
@@ -785,28 +787,26 @@ TestCase {
         waitForRendering(popup);
 
         const micCard = findChild(popup, "input-device-card");
-        const boomCard = findChild(popup, "paired-boom-card");
-        verify(micCard && micCard.visible);
-        verify(boomCard && boomCard.visible);
-        // Paired boom must not also appear as a separate extra card.
-        const separateBoom = findChild(popup, "device-card-boom-arm-1");
-        verify(separateBoom === null || !separateBoom.visible);
-        verify(!findChild(micCard, "metrics-row").visible);
-        verify(!findChild(boomCard, "metrics-row").visible);
-
-        const micPos = micCard.mapToItem(popup, 0, 0);
-        const boomPos = boomCard.mapToItem(popup, 0, 0);
-        verify(Math.abs(micPos.y - boomPos.y) < 2);
-        verify(boomPos.x > micPos.x + micCard.width * 0.5);
-
         const outCard = findChild(popup, "output-device-card");
+        verify(micCard && micCard.visible);
+        compare(micCard.width, outCard.width);
+        for (const name of ["device-artwork-frame", "device-name", "open-device-settings"]) {
+            const micItem = findChild(micCard, name);
+            const headsetItem = findChild(outCard, name);
+            compare(micItem.mapToItem(popup, 0, 0).x, headsetItem.mapToItem(popup, 0, 0).x);
+        }
+        compare(findChild(micCard, "device-artwork-frame").width, findChild(outCard, "device-artwork-frame").width);
+        compare(findChild(micCard, "subtitle-shortcut").text, "BM66PRO");
+        verify(findChild(micCard, "inline-level-value").visible);
+        compare(findChild(micCard, "inline-level-value").text, "18 дБ");
+        verify(!findChild(micCard, "metrics-row").visible);
+        compare(findChild(popup, "device-card-boom-arm-1"), null);
+        verify(!findChild(micCard, "hub-section-badge").visible);
         const razerWheel = findChild(outCard, "card-color-wheel-button");
         verify(!razerWheel || !razerWheel.visible);
 
-        verify(!findChild(micCard, "card-light-toggle-button").visible);
-        const boomLightBtn = findChild(boomCard, "card-light-toggle-button");
+        const boomLightBtn = findChild(micCard, "card-light-toggle-button");
         verify(boomLightBtn && boomLightBtn.visible);
-        compare(boomLightBtn.icon.name, "flashlight-on");
         controlSpy.clear();
         mouseClick(boomLightBtn);
         compare(controlSpy.count, 1);
@@ -847,6 +847,26 @@ TestCase {
         compare(controlSpy.signalArguments[1][2], 255);
         compare(controlSpy.signalArguments[2][1], "muted_b");
         compare(controlSpy.signalArguments[2][2], 255);
+
+        mouseClick(findChild(micCard, "subtitle-shortcut"));
+        tryCompare(popup, "activeDeviceId", "dev-mic-1");
+        compare(popup.section.id, "boom-link");
+        popup.navigateBack();
+        popup.overviews = [makeHeadsetSnapshot(), micSnap];
+        waitForRendering(popup);
+        verify(!boomLightBtn.visible && !micWheel.visible);
+        verify(!findChild(micCard, "subtitle-shortcut").visible);
+        verify(findChild(micCard, "inline-level-value").visible);
+
+        // Without an output or a microphone-specific lighting section the arm owns the shortcut.
+        popup.overviews = [boomSnap, makeMicrophoneSnapshot()];
+        waitForRendering(popup);
+        compare(findChild(outCard, "device-name").text, "Broadcast USB Mic M1");
+        verify(findChild(outCard, "card-light-toggle-button").visible);
+        compare(findChild(outCard, "subtitle-shortcut").text, "FIFINE BM66PRO");
+        mouseClick(findChild(outCard, "subtitle-shortcut"));
+        tryCompare(popup, "activeDeviceId", "boom-arm-1");
+        compare(popup.section.id, "boom-link");
     }
 
     function test_mic_without_boom_renders_full_width_alone() {
@@ -855,9 +875,10 @@ TestCase {
         waitForRendering(popup);
         const micCard = findChild(popup, "input-device-card");
         verify(micCard && micCard.visible);
-        verify(!findChild(popup, "paired-boom-card").visible);
-        const outW = findChild(popup, "output-device-card").width;
-        verify(micCard.width > outW * 0.85);
+        verify(!findChild(micCard, "card-light-toggle-button").visible);
+        verify(!findChild(micCard, "card-color-wheel-button").visible);
+        compare(findChild(micCard, "subtitle-plain").text, micSnap.subtitle);
+        compare(micCard.width, findChild(popup, "output-device-card").width);
     }
 
     function test_widths_and_themes_render_without_overlap() {
