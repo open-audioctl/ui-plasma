@@ -14,7 +14,7 @@ QQC2.Popup {
     property string sectionId: ""
     property var sectionSnapshot: null
     property string activeSlot: "unmuted"
-    property var slotColors: ({ "unmuted": "#22c55e", "muted": "#e82a2a" })
+    property var slotColors: ({ "unmuted": "#22c55e", "muted": "#e82a2a", "mic": "#38bdf8" })
     property bool initialized: false
     property real hue: 0.33
     property real saturation: 0.6
@@ -121,7 +121,11 @@ QQC2.Popup {
             "muted": colorToHex(Qt.rgba(
                 Number(findControlValue("muted_r", 232)) / 255,
                 Number(findControlValue("muted_g", 42)) / 255,
-                Number(findControlValue("muted_b", 42)) / 255, 1))
+                Number(findControlValue("muted_b", 42)) / 255, 1)),
+            "mic": colorToHex(Qt.rgba(
+                Number(findControlValue("mic_r", 56)) / 255,
+                Number(findControlValue("mic_g", 189)) / 255,
+                Number(findControlValue("mic_b", 248)) / 255, 1))
         };
         loadSlotIntoHandles(activeSlot);
     }
@@ -129,9 +133,11 @@ QQC2.Popup {
     function openFor(targetDeviceId, targetSectionId) {
         deviceId = String(targetDeviceId || "");
         sectionId = String(targetSectionId || "");
-        activeSlot = "unmuted";
         initialized = false;
         readSlotsFromSection();
+        const mode = String(findControlValue("link_mode", "mute_sync"));
+        activeSlot = mode === "mic_color" ? "mic" : "unmuted";
+        loadSlotIntoHandles(activeSlot);
         initialized = sectionSnapshot !== null
             && String(sectionSnapshot.deviceId || "") === deviceId
             && String(sectionSnapshot.sectionId || "") === sectionId;
@@ -168,7 +174,30 @@ QQC2.Popup {
         // Target color swatches: unmuted and muted colors — icons/colors only, hints on hover.
         RowLayout {
             Layout.alignment: Qt.AlignHCenter
-            spacing: Kirigami.Units.largeSpacing
+            spacing: Kirigami.Units.mediumSpacing
+
+            PC.ToolButton {
+                id: slotMicBtn
+                objectName: "color-slot-mic"
+                flat: true
+                display: PC.AbstractButton.IconOnly
+                text: picker.tr("Microphone color (Mic lighting mode)", "Цвет микрофона (режим «Подсветка микрофона»)")
+                PC.ToolTip.text: text
+                PC.ToolTip.visible: hovered
+                onClicked: {
+                    picker.activeSlot = "mic";
+                    picker.loadSlotIntoHandles("mic");
+                }
+                contentItem: Rectangle {
+                    implicitWidth: Kirigami.Units.iconSizes.large
+                    implicitHeight: implicitWidth
+                    radius: width / 2
+                    color: picker.slotColors["mic"]
+                    border.width: picker.activeSlot === "mic" ? 3 : 1
+                    border.color: picker.activeSlot === "mic"
+                        ? Kirigami.Theme.highlightColor : Kirigami.Theme.disabledTextColor
+                }
+            }
 
             PC.ToolButton {
                 id: slotUnmutedBtn

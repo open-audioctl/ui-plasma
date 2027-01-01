@@ -2,6 +2,18 @@
 
 All notable changes to this project will be documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.2.4] - 2027-01-01
+
+### Changed
+- Compact microphone and boom arm blocks are strictly single-line icon cards: artwork, name and icon-only buttons on the card edge (RGB wheel on both; light on/off toggle on the boom arm card; settings gear). Full mode/status text moved to hover tooltips instead of an elided subtitle line.
+
+## [1.2.3] - 2027-01-01
+
+### Fixed
+- Never silently drop `SetControl` writes while another write RPC is in flight: distinct controls (including R, G, B triplets from the color picker) queue and flush in order after the in-flight reply completes.
+- Keep primary audio output card (`outputDeviceCard`, headsets with ANC/battery controls) full-width with its configured inline controls; only microphone and boom arm / extra compact cards share the two-column compact pair row.
+- Show card-edge color wheel icon only for devices declaring the `boom-link` lighting section (never on unrelated headsets with color sections), and give it a section-title tooltip.
+
 ## [1.2.2] - 2027-01-01
 
 ### Added

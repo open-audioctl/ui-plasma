@@ -591,8 +591,19 @@ PlasmaExtras.Representation {
                     onFocusModel: modelId => Qt.callLater(page.focusReplacement, modelId)
                 }
 
-                // Two-column device card grid: microphone first, then boom arm / extra hardware
-                // so microphone and boom arm sit side-by-side on one row.
+                PopupDeviceCard {
+                    id: outputDeviceCard
+                    objectName: "output-device-card"
+                    visible: page.soundPage && page.primaryOutputSnapshot !== null
+                    snapshot: page.primaryOutputSnapshot
+                    switcherDevices: page.overviews
+                    onDeviceSwitchRequested: function (deviceId) {
+                        page.selectManualDevice(deviceId);
+                    }
+                }
+
+                // Compact two-column pair row: microphone and boom arm / linked hardware
+                // sit side-by-side on one row, without inline text-heavy control editors.
                 GridLayout {
                     id: deviceCardsGrid
                     objectName: "device-cards-grid"
@@ -600,12 +611,13 @@ PlasmaExtras.Representation {
                     Layout.fillWidth: true
                     columns: 2
                     uniformCellWidths: true
-                    columnSpacing: Kirigami.Units.mediumSpacing
-                    rowSpacing: Kirigami.Units.mediumSpacing
+                    columnSpacing: Kirigami.Units.smallSpacing
+                    rowSpacing: Kirigami.Units.smallSpacing
 
                     PopupDeviceCard {
                         id: inputDeviceCard
                         objectName: "input-device-card"
+                        inCompactGrid: true
                         visible: page.soundPage && page.independentInputSnapshot !== null
                         snapshot: page.independentInputSnapshot
                         switcherDevices: page.inputSwitcherDevices.length > 1 ? page.inputSwitcherDevices : []
@@ -620,20 +632,10 @@ PlasmaExtras.Representation {
                         model: page.additionalHardware.length
                         delegate: PopupDeviceCard {
                             required property int index
+                            inCompactGrid: true
                             objectName: "device-card-" + deviceId
                             visible: page.soundPage && snapshot !== null
                             snapshot: page.additionalHardware[index] ?? null
-                        }
-                    }
-
-                    PopupDeviceCard {
-                        id: outputDeviceCard
-                        objectName: "output-device-card"
-                        visible: page.soundPage && page.primaryOutputSnapshot !== null
-                        snapshot: page.primaryOutputSnapshot
-                        switcherDevices: page.overviews
-                        onDeviceSwitchRequested: function (deviceId) {
-                            page.selectManualDevice(deviceId);
                         }
                     }
                 }
@@ -760,18 +762,23 @@ PlasmaExtras.Representation {
             page.requestControlWrite(targetDeviceId, slotPrefix + "_r", r, null, false);
             page.requestControlWrite(targetDeviceId, slotPrefix + "_g", g, null, false);
             page.requestControlWrite(targetDeviceId, slotPrefix + "_b", b, null, false);
+            // Applying the microphone color slot also switches link mode to mirror it.
+            if (slotPrefix === "mic") {
+                page.requestControlWrite(targetDeviceId, "link_mode", "mic_color", null, false);
+            }
         }
     }
 
     component PopupDeviceCard: DeviceOverview {
         id: deviceCard
+        property bool inCompactGrid: false
         Layout.fillWidth: true
         Layout.minimumWidth: 0
-        Layout.alignment: Qt.AlignTop
-        compactCard: true
+        Layout.alignment: inCompactGrid ? Qt.AlignTop : Qt.AlignVCenter
+        compactCard: inCompactGrid
         artworkSource: page.assetForSnapshot(deviceCard.snapshot)
         showArtwork: page.showHeadsetArtwork
-        showInlineControls: page.showInlineNoiseSettings
+        showInlineControls: inCompactGrid ? false : page.showInlineNoiseSettings
         showUpdateBanner: page.showFirmwareBanner
         suppressDriverNotice: offers.hasOffers
         busy: page.busy || page.pendingConfirm !== null
@@ -779,6 +786,11 @@ PlasmaExtras.Representation {
         onSectionRequested: function (sectionId, fromHub) {
             if (deviceCard.snapshot && deviceCard.snapshot.device) {
                 page.openSectionFor(deviceCard.snapshot.device.id, sectionId, fromHub);
+            }
+        }
+        onLightToggleRequested: function (currentOn) {
+            if (deviceCard.snapshot && deviceCard.snapshot.device) {
+                page.requestControlWrite(String(deviceCard.snapshot.device.id), "light_on", !currentOn, null, false);
             }
         }
         onColorWheelRequested: function (sectionId) {

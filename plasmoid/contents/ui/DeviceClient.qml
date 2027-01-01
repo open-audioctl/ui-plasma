@@ -24,6 +24,15 @@ Item {
     readonly property bool serviceRegistered: bus.registered
     property bool loading: false
     property bool busy: false
+    // Queue of user control writes serialized while a SetControl RPC is in flight.
+    // Same-control repeats coalesce (sliders); distinct controls (e.g. R/G/B) never drop.
+    property var pendingControlWrites: []
+
+    onBusyChanged: {
+        if (!busy) {
+            Qt.callLater(flushNextControlWrite);
+        }
+    }
     property string serviceError: ""
     property var deviceError: null
     readonly property string errorText: serviceError || (deviceError?.message ?? "")
@@ -195,6 +204,7 @@ Item {
         refreshedOnConnect = ({});
         openedSessionPaths = ({});
         loading = false;
+        pendingControlWrites = [];
         busy = false;
     }
 
@@ -557,13 +567,61 @@ Item {
 
     function setControl(deviceId, controlId, value, confirmed, expectsReconnect) {
         const devId = String(deviceId || "");
+        if (!deviceIdToPath[devId]) {
+            return;
+        }
+        const entry = {
+            deviceId: devId,
+            controlId: String(controlId),
+            value: value,
+            confirmed: Boolean(confirmed),
+            expectsReconnect: Boolean(expectsReconnect),
+            generation: requestGeneration
+        };
+        if (busy) {
+            const next = pendingControlWrites.filter(function (e) {
+                return !(e.deviceId === entry.deviceId && e.controlId === entry.controlId)
+                    && e.generation === entry.generation;
+            });
+            next.push(entry);
+            pendingControlWrites = next;
+            return;
+        }
+        sendControlNow(entry);
+    }
+
+    function flushNextControlWrite() {
+        if (busy) {
+            return;
+        }
+        const queue = pendingControlWrites.filter(function (e) {
+            return e.generation === requestGeneration && Boolean(deviceIdToPath[e.deviceId]);
+        });
+        if (queue.length === 0) {
+            if (pendingControlWrites.length !== 0) {
+                pendingControlWrites = [];
+            }
+            return;
+        }
+        const nextEntry = queue[0];
+        pendingControlWrites = queue.slice(1);
+        sendControlNow(nextEntry);
+    }
+
+    function sendControlNow(entry) {
+        const devId = entry.deviceId;
+        const controlId = entry.controlId;
+        const value = entry.value;
+        const confirmed = entry.confirmed;
+        const expectsReconnect = entry.expectsReconnect;
         const path = deviceIdToPath[devId];
-        if (!path || busy) {
+        if (!path) {
             return;
         }
         const gen = requestGeneration;
         const reply = callDeviceMethod(path, "SetControl", [String(controlId), JSON.stringify(value), Boolean(confirmed), locale]);
         if (!reply) {
+            Qt.callLater(flushNextControlWrite);
             return;
         }
         if (expectsReconnect) {

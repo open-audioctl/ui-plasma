@@ -766,13 +766,11 @@ TestCase {
             writable: true,
             outputNames: [],
             subtitle: "Boom arm: Mute sync",
-            subtitleSectionId: "light",
+            subtitleSectionId: "boom-link",
             metrics: [],
-            quickControls: [
-                { id: "light_on", kind: "toggle", label: "Light", writable: true, value: true }
-            ],
+            quickControls: [],
             sections: [
-                { id: "light", title: "Lighting", subtitle: "Color sync and effects", icon: "color-picker", badge: true }
+                { id: "boom-link", title: "Lighting", subtitle: "Color sync and effects", icon: "color-picker", badge: true }
             ]
         };
         // Even if boom arm precedes mic in overviews, mic must occupy left cell of first row.
@@ -795,6 +793,21 @@ TestCase {
         const boomPos = boomCard.mapToItem(popup, 0, 0);
         verify(Math.abs(micPos.y - boomPos.y) < 2);
         verify(boomPos.x > micPos.x + micCard.width * 0.5);
+
+        const outCard = findChild(popup, "output-device-card");
+        const razerWheel = findChild(outCard, "card-color-wheel-button");
+        verify(!razerWheel || !razerWheel.visible);
+
+        verify(!findChild(micCard, "card-light-toggle-button").visible);
+        const boomLightBtn = findChild(boomCard, "card-light-toggle-button");
+        verify(boomLightBtn && boomLightBtn.visible);
+        compare(boomLightBtn.icon.name, "flashlight-on");
+        controlSpy.clear();
+        mouseClick(boomLightBtn);
+        compare(controlSpy.count, 1);
+        compare(controlSpy.signalArguments[0][0], "boom-arm-1");
+        compare(controlSpy.signalArguments[0][1], "light_on");
+        compare(controlSpy.signalArguments[0][2], false);
 
         const micWheel = findChild(micCard, "card-color-wheel-button");
         verify(micWheel && micWheel.visible);
