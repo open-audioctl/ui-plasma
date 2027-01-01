@@ -10,7 +10,6 @@ KCM.SimpleKCM {
     readonly property ShellTranslations translations: ShellTranslations {}
 
     property alias cfg_popupWidth: popupWidthSpin.value
-    property alias cfg_showOutputDevices: showOutputDevicesCheck.checked
     property alias cfg_showMicrophone: showMicrophoneCheck.checked
     property alias cfg_showHeadsetArtwork: showHeadsetArtworkCheck.checked
     property alias cfg_showInlineNoiseSettings: showInlineNoiseSettingsCheck.checked
@@ -46,14 +45,6 @@ KCM.SimpleKCM {
                 const parsed = parseInt(text, 10);
                 return isNaN(parsed) ? popupWidthSpin.value : parsed;
             }
-        }
-
-        QQC2.CheckBox {
-            id: showOutputDevicesCheck
-            Layout.fillWidth: true
-            Layout.minimumWidth: 0
-            objectName: "cfg-show-output-devices"
-            text: root.tr("One-click output device list", "Выбор устройства вывода в один клик")
         }
 
         QQC2.CheckBox {

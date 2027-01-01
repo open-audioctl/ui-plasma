@@ -11,9 +11,6 @@
       <min>340</min>
       <max>540</max>
     </entry>
-    <entry name="showOutputDevices" type="Bool">
-      <default>true</default>
-    </entry>
     <entry name="showMicrophone" type="Bool">
       <default>true</default>
     </entry>

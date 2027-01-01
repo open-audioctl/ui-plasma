@@ -109,7 +109,6 @@ TestCase {
         verify(page !== null);
 
         page.cfg_popupWidth = 424;
-        page.cfg_showOutputDevices = false;
         page.cfg_showMicrophone = false;
         page.cfg_showHeadsetArtwork = false;
         page.cfg_showInlineNoiseSettings = false;
@@ -126,7 +125,6 @@ TestCase {
         wait(0);
 
         compare(findChild(page, "cfg-popup-width").value, 424);
-        compare(findChild(page, "cfg-show-output-devices").checked, false);
         compare(findChild(page, "cfg-show-microphone").checked, false);
         compare(findChild(page, "cfg-show-headset-artwork").checked, false);
         compare(findChild(page, "cfg-show-inline-noise").checked, false);

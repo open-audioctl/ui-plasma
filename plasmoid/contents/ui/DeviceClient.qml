@@ -24,7 +24,9 @@ Item {
     readonly property bool serviceRegistered: bus.registered
     property bool loading: false
     property bool busy: false
-    property string errorText: ""
+    property string serviceError: ""
+    property var deviceError: null
+    readonly property string errorText: serviceError || (deviceError?.message ?? "")
     property int requestGeneration: 0
     property var managerRequest: null
     property bool managerDirty: false
@@ -119,12 +121,40 @@ Item {
 
     function markSessionOpened(objectPath) {
         const path = String(objectPath || "");
-        if (path.length === 0 || openedSessionPaths[path] === true) {
-            return;
+        if (openedSessionPaths[path]) {
+            return openedSessionPaths[path];
         }
         const next = Object.assign({}, openedSessionPaths);
-        next[path] = true;
+        const session = {path: path};
+        next[path] = session;
         openedSessionPaths = next;
+        return session;
+    }
+
+    function clearErrors() {
+        serviceError = "";
+        deviceError = null;
+    }
+
+    function reportDeviceError(session, name, message) {
+        if (openedSessionPaths[session.path] !== session) {
+            return false;
+        }
+        if (name === "io.github.open_audioctl.Error.UNKNOWN_DEVICE" || name === "org.freedesktop.DBus.Error.UnknownObject") {
+            if (deviceError?.session === session) {
+                deviceError = null;
+            }
+            fetchManagerDevicePaths();
+            return false;
+        }
+        deviceError = {session: session, message: message};
+        return true;
+    }
+
+    onOpenedSessionPathsChanged: {
+        if (deviceError && openedSessionPaths[deviceError.session.path] !== deviceError.session) {
+            deviceError = null;
+        }
     }
 
     function scheduleOverviewFetch(objectPath) {
@@ -256,7 +286,7 @@ Item {
         const reply = callManagerMethod("SetProxy", [String(proxyUrl || "").trim()]);
         if (reply) {
             handlePendingReply(reply, function () {}, function () {
-                errorText = tr("Could not apply the update proxy.", "Не удалось применить прокси для обновлений.");
+                serviceError = tr("Could not apply the update proxy.", "Не удалось применить прокси для обновлений.");
             });
         }
     }
@@ -267,7 +297,7 @@ Item {
             return;
         }
         loading = true;
-        errorText = "";
+        clearErrors();
         const gen = requestGeneration;
         if (callDaemonRefresh) {
             const reply = callManagerMethod("Refresh", []);
@@ -281,7 +311,7 @@ Item {
                     return;
                 }
                 loading = false;
-                errorText = msg;
+                serviceError = msg;
             });
         } else {
             fetchManagerDevicePaths();
@@ -329,7 +359,7 @@ Item {
         }, function (msg) {
             if (complete() && loading) {
                 loading = false;
-                errorText = msg;
+                serviceError = msg;
             }
         });
     }
@@ -405,11 +435,11 @@ Item {
             delete nextPend[objectPath];
             pendingOverviewPaths = nextPend;
         }
-        markSessionOpened(objectPath);
+        const session = markSessionOpened(objectPath);
         const gen = requestGeneration;
         const reply = callDeviceMethod(objectPath, "GetOverview", [locale]);
         handlePendingReply(reply, function (val) {
-            if (ReconnectState.isStaleGeneration(gen, requestGeneration) || !openedSessionPaths[objectPath]) {
+            if (ReconnectState.isStaleGeneration(gen, requestGeneration) || openedSessionPaths[objectPath] !== session) {
                 return;
             }
             try {
@@ -419,13 +449,13 @@ Item {
                     fetchSection(activeSectionDeviceId, activeSectionId);
                 }
             } catch (err) {
-                errorText = tr("Invalid device snapshot: ", "Некорректный снимок устройства: ") + err;
+                serviceError = tr("Invalid device snapshot: ", "Некорректный снимок устройства: ") + err;
             }
-        }, function (msg) {
+        }, function (msg, errName) {
             if (ReconnectState.isStaleGeneration(gen, requestGeneration)) {
                 return;
             }
-            errorText = msg;
+            reportDeviceError(session, errName, msg);
         });
     }
 
@@ -448,24 +478,24 @@ Item {
         if (!path) {
             return;
         }
-        markSessionOpened(path);
+        const session = markSessionOpened(path);
         const gen = requestGeneration;
         const reply = callDeviceMethod(path, "ReadSection", [secId, locale]);
         handlePendingReply(reply, function (val) {
-            if (ReconnectState.isStaleGeneration(gen, requestGeneration) || !openedSessionPaths[path]) {
+            if (ReconnectState.isStaleGeneration(gen, requestGeneration) || openedSessionPaths[path] !== session) {
                 return;
             }
             try {
                 const snap = JSON.parse(String(val));
                 applySnapshot(snap, path);
             } catch (err) {
-                errorText = tr("Failed to read section: ", "Ошибка чтения раздела: ") + err;
+                serviceError = tr("Failed to read section: ", "Ошибка чтения раздела: ") + err;
             }
-        }, function (msg) {
+        }, function (msg, errName) {
             if (ReconnectState.isStaleGeneration(gen, requestGeneration)) {
                 return;
             }
-            errorText = msg;
+            reportDeviceError(session, errName, msg);
         });
     }
 
@@ -542,9 +572,9 @@ Item {
             reconnectGrace.interval = 8000;
             reconnectGrace.restart();
         }
-        markSessionOpened(path);
+        const session = markSessionOpened(path);
         busy = true;
-        errorText = "";
+        clearErrors();
         handlePendingReply(reply, function (val) {
             busy = false;
             if (ReconnectState.isStaleGeneration(gen, requestGeneration)) {
@@ -561,12 +591,12 @@ Item {
                     reconnectGrace.restart();
                 }
             } catch (err) {
-                errorText = tr("Failed to apply change: ", "Ошибка применения: ") + err;
+                serviceError = tr("Failed to apply change: ", "Ошибка применения: ") + err;
             }
             if (!active && openedSessionPaths[path] && (!expectsReconnect || reconnectingDeviceId !== devId)) {
                 closeSessionByPath(path);
             }
-        }, function (msg, _errName) {
+        }, function (msg, errName) {
             busy = false;
             if (ReconnectState.isStaleGeneration(gen, requestGeneration)) {
                 if (!active) {
@@ -577,15 +607,16 @@ Item {
             if (ReconnectState.shouldSwallowWriteError(reconnectingDeviceId, devId, expectsReconnect, reconnectingSawDrop)) {
                 return;
             }
-            errorText = msg;
-            if (active) {
+            if (!active && openedSessionPaths[path] === session) {
+                closeSessionByPath(path);
+                return;
+            }
+            if (reportDeviceError(session, errName, msg)) {
                 // Rebuild editor from fresh snapshot on PRECONDITION_FAILED or write error
                 fetchOverviewByPath(path);
                 if (activeSectionDeviceId === devId && activeSectionId.length > 0) {
                     fetchSection(devId, activeSectionId);
                 }
-            } else {
-                closeSessionByPath(path);
             }
         });
     }
@@ -610,9 +641,9 @@ Item {
                 reconnectGrace.restart();
             }
             busy = true;
-            errorText = "";
+            clearErrors();
         }
-        markSessionOpened(path);
+        const session = markSessionOpened(path);
         handlePendingReply(reply, function (val) {
             if (!background) {
                 busy = false;
@@ -629,10 +660,10 @@ Item {
                 }
             } catch (err) {
                 if (!background) {
-                    errorText = tr("Action failed: ", "Ошибка действия: ") + err;
+                    serviceError = tr("Action failed: ", "Ошибка действия: ") + err;
                 }
             }
-        }, function (msg) {
+        }, function (msg, errName) {
             if (!background) {
                 busy = false;
             }
@@ -643,7 +674,9 @@ Item {
                 return;
             }
             if (!background) {
-                errorText = msg;
+                if (!reportDeviceError(session, errName, msg)) {
+                    return;
+                }
                 if (active) {
                     fetchOverviewByPath(path);
                     if (activeSectionDeviceId === devId && activeSectionId.length > 0) {
@@ -684,7 +717,7 @@ Item {
     onActiveChanged: {
         bumpGeneration();
         if (active) {
-            errorText = "";
+            clearErrors();
             assets.beginSession();
             if (serviceRegistered) {
                 const generation = requestGeneration;
@@ -706,7 +739,7 @@ Item {
             if (onError) {
                 onError(msg, "org.freedesktop.DBus.Error.ServiceUnknown");
             } else {
-                errorText = msg;
+                serviceError = msg;
             }
             return;
         }
@@ -723,7 +756,7 @@ Item {
                 if (onError) {
                     onError(msg, name);
                 } else {
-                    errorText = msg;
+                    serviceError = msg;
                 }
             } else {
                 onSuccess(reply.value, reply.values);
@@ -773,7 +806,7 @@ Item {
         onTriggered: {
             // Do not display an error banner when daemon is simply not installed/running on idle Sound tab.
             if (client.activeSectionId.length > 0) {
-                client.errorText = client.tr(
+                client.serviceError = client.tr(
                     "Connection to open-audioctl daemon was lost.",
                     "Потеряна связь со службой open-audioctl."
                 );
@@ -784,7 +817,7 @@ Item {
     onServiceRegisteredChanged: {
         if (serviceRegistered) {
             reconnectBannerDelay.stop();
-            errorText = "";
+            clearErrors();
             if (active) {
                 refreshDevices(false);
             }

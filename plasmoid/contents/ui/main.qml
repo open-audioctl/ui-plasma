@@ -26,7 +26,6 @@ PlasmoidItem {
 
     // Plasmoid.configuration bindings with safe defaults.
     readonly property int cfgPopupWidth: configValue("popupWidth", 392)
-    readonly property bool cfgShowOutputDevices: configValue("showOutputDevices", true)
     readonly property bool cfgShowMicrophone: configValue("showMicrophone", true)
     readonly property bool cfgShowHeadsetArtwork: configValue("showHeadsetArtwork", true)
     readonly property bool cfgShowInlineNoiseSettings: configValue("showInlineNoiseSettings", true)
@@ -291,7 +290,6 @@ PlasmoidItem {
         ) ? "" : (client.errorText || batteryPoll.errorText)
 
         popupWidth: root.cfgPopupWidth
-        showOutputDevices: root.cfgShowOutputDevices
         showMicrophone: root.cfgShowMicrophone
         showHeadsetArtwork: root.cfgShowHeadsetArtwork
         showInlineNoiseSettings: root.cfgShowInlineNoiseSettings

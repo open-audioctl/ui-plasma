@@ -36,8 +36,8 @@ Run `yay -S open-audioctl-plasma` or `paru -S open-audioctl-plasma`. The AUR wid
 On Debian 13 KDE or Kubuntu 26.04, download the widget from [GitHub Releases](https://github.com/open-audioctl/ui-plasma/releases/latest). Native components require amd64.
 
 ```bash
-curl -fLO https://github.com/open-audioctl/ui-plasma/releases/download/v1.2.0/open-audioctl-plasma_1.2.0-1_all.deb
-sudo apt install ./open-audioctl-plasma_1.2.0-1_all.deb
+curl -fLO https://github.com/open-audioctl/ui-plasma/releases/download/v1.2.1/open-audioctl-plasma_1.2.1-1_all.deb
+sudo apt install ./open-audioctl-plasma_1.2.1-1_all.deb
 ```
 
 The Store installation needs `curl` and `ca-certificates` for downloads. After confirmation the client checks each selected release file against the SHA-256 bundled in the widget and verifies its package name, architecture and version before starting APT. The widget release is the trust anchor. There is no separate signed APT repository. Install a newer widget to get updated package hashes.
@@ -48,7 +48,7 @@ Right-click the widget to open its settings.
 
 | Page | Preferences |
 | --- | --- |
-| General | Popup width (340–540 px), output list, microphone slider, device artwork, quick controls, middle click, Shift+wheel, volume feedback and tooltip details |
+| General | Popup width (340–540 px), microphone slider, device artwork, quick controls, middle click, Shift+wheel, volume feedback and tooltip details |
 | Devices and network | Follow the active output, poll every 5–120 seconds while open, warn before reconnecting, show update banners, check on connection and set the update proxy |
 
 The proxy field accepts HTTP, HTTPS, SOCKS5 and SOCKS5h. Leave it empty for environment settings or direct access. Masking hides credentials on screen. Plasma and the daemon store them as plain text.

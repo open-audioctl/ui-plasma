@@ -27,7 +27,6 @@ PlasmaExtras.Representation {
 
     // Configuration properties (wired from Plasmoid.configuration in main.qml)
     property int popupWidth: 392
-    property bool showOutputDevices: true
     property bool showMicrophone: true
     property bool showHeadsetArtwork: true
     property bool showInlineNoiseSettings: true
@@ -243,7 +242,6 @@ PlasmaExtras.Representation {
     // A package can unlock several devices, including ones without a Pulse node.
     readonly property var additionalHardware: ListUtil.toList(overviews).filter(s => ListUtil.isHardwareDriver(s)
         && s.device.id !== primaryOutputSnapshot?.device.id && s.device.id !== independentInputSnapshot?.device.id)
-    readonly property bool quickOutputsVisible: showOutputDevices && mixer.outputs.count > 1
     readonly property string headerTitle: section
         ? String(section.title || "")
         : (activeDeviceSnapshot && activeDeviceSnapshot.device
@@ -568,21 +566,16 @@ PlasmaExtras.Representation {
                     ]
                 }
 
-                // ── Section 1: System Audio Output, 1-click Output List, Compact Microphone ──
+                // ── Section 1: System Audio Output, Compact Microphone ──
                 PopupSoundControls {
                     objectName: "sound-card"
                     Layout.fillWidth: true
                     visible: page.soundPage
                     mixer: page.mixer
-                    quickOutputsVisible: page.quickOutputsVisible
                     showHeadsetArtwork: page.showHeadsetArtwork
                     showMicrophone: page.showMicrophone
                     artworkResolver: page.artworkForPulseNode
                     translations: page.translations
-                    onAllOutputsRequested: {
-                        page.tab = 1;
-                        page.scrollToTop();
-                    }
                 }
 
                 DriverOffers {

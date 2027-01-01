@@ -623,12 +623,7 @@ TestCase {
         compare(Math.round(outSlider.width), Math.round(inSlider.width));
         verify(outSlider.width > 80);
 
-        // Quick output list respects showOutputDevices toggle without disabling compact output row
-        popup.showOutputDevices = false;
-        waitForRendering(popup);
-        compare(popup.quickOutputsVisible, false);
-        verify(outCompactPicker.visible);
-        popup.showOutputDevices = true;
+        verify(inputRow.y - outputRow.y - outputRow.height <= soundCard.spacing + 1);
 
         // Open hub -> section -> back returns to hub -> back returns to Sound tab
         const outCard = findChild(popup, "output-device-card");
