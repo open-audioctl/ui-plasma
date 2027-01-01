@@ -18,6 +18,7 @@ ColumnLayout {
     property ShellTranslations translations: null
 
     signal sectionRequested(string sectionId)
+    signal editColor(string slot)
     signal controlChangeRequested(string controlId, var value, var confirmPrompt, bool expectsReconnect)
     signal actionTriggered(string actionId, var args, var confirmPrompt, bool expectsReconnect)
     signal cancelActionTriggered(string cancelActionId)
@@ -27,7 +28,34 @@ ColumnLayout {
     }
 
     readonly property var notices: ListUtil.toList(sectionSnapshot ? sectionSnapshot.notices : null)
-    readonly property var groups: ListUtil.toList(sectionSnapshot ? sectionSnapshot.groups : null)
+    readonly property var rawGroups: ListUtil.toList(sectionSnapshot ? sectionSnapshot.groups : null)
+    readonly property var lightingMode: sectionSnapshot?.sectionId === "boom-link"
+        ? rawGroups.find(group => group.id === "link-mode")?.controls?.find(c => c.id === "link_mode") : null
+    readonly property var groups: {
+        if (!lightingMode) return rawGroups;
+        const mode = lightingMode.value;
+        const activeSlots = mode === "mic_color" ? ["mic"] : mode === "manual" ? ["unmuted"] : ["unmuted", "muted"];
+        const result = [];
+        for (const group of rawGroups) {
+            const slot = { "link-mic": "mic", "link-unmuted": "unmuted", "link-muted": "muted" }[group.id];
+            if (!slot) {
+                result.push(group);
+                continue;
+            }
+            if (!activeSlots.includes(slot)) continue;
+            const channels = ["r", "g", "b"].map(key => group.controls.find(c => c.id === slot + "_" + key));
+            if (!channels.every(c => c && c.kind === "range" && c.writable && !c.confirm && !c.expectsReconnect && c.min === 0 && c.max === 255)) {
+                result.push(group);
+                continue;
+            }
+            result.push(Object.assign({}, group, {
+                controls: group.controls.filter(c => !channels.includes(c)),
+                colorSlot: slot,
+                colorValue: Qt.rgba(channels[0].value / 255, channels[1].value / 255, channels[2].value / 255, 1)
+            }));
+        }
+        return result;
+    }
     readonly property bool isEmpty: sectionSnapshot !== null && notices.length === 0 && groups.length === 0
 
     spacing: Kirigami.Units.mediumSpacing
@@ -112,6 +140,32 @@ ColumnLayout {
                         anchors.margins: Kirigami.Units.mediumSpacing
                         spacing: Kirigami.Units.mediumSpacing
 
+                        PC.Button {
+                            objectName: "edit-color-" + (groupDelegate.modelData.colorSlot || "")
+                            visible: Boolean(groupDelegate.modelData.colorSlot)
+                            enabled: !sectionView.busy
+                            Layout.fillWidth: true
+                            text: sectionView.tr("Edit color", "Выбрать цвет")
+                            onClicked: sectionView.editColor(groupDelegate.modelData.colorSlot)
+                            contentItem: RowLayout {
+                                Rectangle {
+                                    Layout.preferredWidth: Kirigami.Units.gridUnit
+                                    Layout.preferredHeight: Kirigami.Units.gridUnit
+                                    radius: Kirigami.Units.cornerRadius
+                                    color: groupDelegate.modelData.colorValue || "transparent"
+                                    border.color: Kirigami.Theme.disabledTextColor
+                                }
+                                PC.Label {
+                                    Layout.fillWidth: true
+                                    text: sectionView.tr("Edit color", "Выбрать цвет")
+                                }
+                                PC.Label {
+                                    font.family: "monospace"
+                                    text: String(groupDelegate.modelData.colorValue || "").toUpperCase()
+                                }
+                            }
+                        }
+
                         Repeater {
                             model: groupDelegate.isTitledCard ? groupDelegate.controls : []
 
@@ -136,6 +190,11 @@ ColumnLayout {
                                     busy: sectionView.busy
                                     translations: sectionView.translations
                                     onValueSubmitted: function (controlId, value, confirmPrompt, expectsReconnect) {
+                                        const slot = groupDelegate.modelData.colorSlot;
+                                        if (slot && controlId === slot + "_preset" && value === "custom") {
+                                            sectionView.editColor(slot);
+                                            return;
+                                        }
                                         sectionView.controlChangeRequested(controlId, value, confirmPrompt, expectsReconnect);
                                     }
                                     onActionTriggered: function (actionId, args, confirmPrompt, expectsReconnect) {

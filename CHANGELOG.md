@@ -2,6 +2,17 @@
 
 All notable changes to this project will be documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.2.9] - 2027-01-01
+
+### Added
+- Edit boom arm colors as a draft for fixed, mic-on, and muted slots together. The color picker now has RGB channel sliders, direct hex entry, and clear Cancel/Apply actions.
+- Add an Edit color button inside each active boom arm lighting color card; selecting Custom in the preset list opens the same picker.
+
+### Fixed
+- Preserve the driver-localized lighting mode labels, hints, and group order in the boom arm section instead of overriding them in the widget.
+- Reapply the selected color mode after editing colors from another slot, and keep light and static effect enabled when a preset is chosen.
+- Restore missing translations for all new color UI strings across the 14 widget catalogs and check translation parity during QML lint.
+
 ## [1.2.8] - 2027-01-01
 
 ### Fixed

@@ -321,8 +321,7 @@ ColumnLayout {
             display: PC.AbstractButton.IconOnly
             text: String(overview.lightingSection?.title || "")
             Accessible.name: text
-            PC.ToolTip.text: overview.tr("Pick color", "Выбрать цвет")
-                + (overview.lightingDevice?.subtitle ? " · " + overview.lightingDevice.subtitle : "")
+            PC.ToolTip.text: overview.tr("Boom arm lighting", "Подсветка штанги")
             PC.ToolTip.visible: hovered
             onClicked: overview.colorWheelRequested(overview.lightingSection.id)
 

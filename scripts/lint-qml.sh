@@ -97,3 +97,53 @@ fi
 if grep -Eq '^(Warning|Error):|\[unused-imports\]' <<<"${output}"; then
     exit 1
 fi
+
+python3 - "${REPO_ROOT}" <<'PY'
+import json
+import pathlib
+import re
+import sys
+
+root = pathlib.Path(sys.argv[1]) / "plasmoid" / "contents" / "ui"
+source_keys = {}
+for path in sorted(root.rglob("*.qml")):
+    text = path.read_text(encoding="utf-8")
+    for match in re.finditer(r'\btr1?\s*\(\s*"((?:[^"\\]|\\.)*)"\s*,', text):
+        try:
+            key = json.loads('"' + match.group(1) + '"')
+        except json.JSONDecodeError:
+            continue
+        source_keys.setdefault(key, set()).add(path.name)
+translations = (root / "Translations.js").read_text(encoding="utf-8")
+blocks = {}
+for match in re.finditer(
+    r'^    "([a-z]{2}(?:-[A-Z]{2})?)": \{\n(.*?)^    \},?$',
+    translations,
+    re.M | re.S,
+):
+    locale, body = match.groups()
+    keys = set()
+    for entry in re.finditer(r'^\s{8}"((?:[^"\\]|\\.)*)":', body, re.M):
+        keys.add(json.loads('"' + entry.group(1) + '"'))
+    blocks[locale] = keys
+if not blocks:
+    print("lint-qml.sh: no translation catalogs found", file=sys.stderr)
+    sys.exit(1)
+all_keys = set().union(*blocks.values())
+failed = False
+for locale, keys in sorted(blocks.items()):
+    missing = sorted(all_keys - keys)
+    if missing:
+        print(f"lint-qml.sh: {locale} misses {len(missing)} translation(s)", file=sys.stderr)
+        failed = True
+untranslated = sorted(key for key in source_keys if key not in all_keys)
+if untranslated:
+    print("lint-qml.sh: UI strings missing from Translations.js:", file=sys.stderr)
+    for key in untranslated:
+        files = ", ".join(sorted(source_keys[key]))
+        print(f"  {key!r} ({files})", file=sys.stderr)
+    failed = True
+if failed:
+    sys.exit(1)
+print(f"lint-qml.sh: checked {len(source_keys)} UI strings in {len(blocks)} locales")
+PY
