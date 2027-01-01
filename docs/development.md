@@ -24,3 +24,5 @@ bash scripts/lint-qml.sh
 kpackagetool6 --type Plasma/Applet --appstream-metainfo plasmoid
 QT_QPA_PLATFORM=offscreen /usr/lib/qt6/bin/qmltestrunner -input plasmoid/tests
 ```
+
+`lint-qml.sh` also checks that every literal text passed to `tr()`/`tr1()` in QML exists in all 14 locale catalogs in `Translations.js`, that the catalogs have matching key sets, and that the new color UI strings stay translated.
