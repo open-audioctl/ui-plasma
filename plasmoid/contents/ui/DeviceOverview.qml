@@ -14,6 +14,7 @@ ColumnLayout {
     property string artworkSource: ""
     property bool showArtwork: true
     property bool showInlineControls: true
+    property bool compactCard: false
     property bool showUpdateBanner: true
     property bool suppressDriverNotice: false
     readonly property alias heading: deviceNameLabel
@@ -22,6 +23,7 @@ ColumnLayout {
     property ShellTranslations translations: null
 
     signal sectionRequested(string sectionId, bool fromHub)
+    signal colorWheelRequested(string sectionId)
     signal settingsHubRequested()
     signal deviceSwitchRequested(string deviceId)
     signal controlChangeRequested(string controlId, var value, var confirmPrompt, bool expectsReconnect)
@@ -45,6 +47,14 @@ ColumnLayout {
     readonly property bool hasSectionBadge: sections.some(function (s) {
         return Boolean(s && s.badge === true);
     })
+    readonly property string colorPickerSectionId: {
+        for (const s of sections) {
+            if (s && (String(s.icon || "") === "color-picker" || String(s.id) === "boom-link")) {
+                return String(s.id);
+            }
+        }
+        return "";
+    }
     readonly property string primaryChoiceId: (snapshot && snapshot.primaryChoiceId)
         ? String(snapshot.primaryChoiceId)
         : ""
@@ -76,7 +86,7 @@ ColumnLayout {
         });
     }
 
-    spacing: Kirigami.Units.mediumSpacing
+    spacing: compactCard ? Kirigami.Units.smallSpacing : Kirigami.Units.mediumSpacing
 
     Kirigami.Separator {
         Layout.fillWidth: true
@@ -85,12 +95,12 @@ ColumnLayout {
     // Hero Row: Artwork (zoomed into frame) + Name/Subtitle + Single Battery + Switcher + Gear
     RowLayout {
         Layout.fillWidth: true
-        spacing: Kirigami.Units.mediumSpacing
+        spacing: overview.compactCard ? Kirigami.Units.smallSpacing : Kirigami.Units.mediumSpacing
 
         Item {
             id: artworkFrame
             objectName: "device-artwork-frame"
-            Layout.preferredWidth: Kirigami.Units.gridUnit * 2.75
+            Layout.preferredWidth: Kirigami.Units.gridUnit * (overview.compactCard ? 2.0 : 2.75)
             Layout.preferredHeight: Layout.preferredWidth
             clip: true
 
@@ -127,7 +137,9 @@ ColumnLayout {
                 text: overview.descriptor ? String(overview.descriptor.displayName || "") : ""
                 textFormat: Text.PlainText
                 font.weight: Font.DemiBold
-                wrapMode: Text.Wrap
+                wrapMode: overview.compactCard ? Text.NoWrap : Text.Wrap
+                maximumLineCount: overview.compactCard ? 1 : -1
+                elide: Text.ElideRight
                 Accessible.role: Accessible.Heading
                 Accessible.name: text
                 Accessible.focusable: true
@@ -157,6 +169,8 @@ ColumnLayout {
                 bottomPadding: 1
                 text: (overview.snapshot && overview.snapshot.subtitle) ? String(overview.snapshot.subtitle) : ""
                 Accessible.name: deviceNameLabel.text + ", " + text
+                PC.ToolTip.text: overview.tr("Open boom arm lighting settings", "Открыть настройки подсветки пантографа")
+                PC.ToolTip.visible: hovered
                 onClicked: {
                     if (overview.snapshot && overview.snapshot.subtitleSectionId) {
                         overview.sectionRequested(String(overview.snapshot.subtitleSectionId), false);
@@ -278,6 +292,34 @@ ColumnLayout {
                     onObjectRemoved: function (_index, item) {
                         switcherMenu.removeItem(item);
                     }
+                }
+            }
+        }
+
+        // Card-edge RGB color wheel icon (no text; full hint on hover; opens color picker popup)
+        PC.ToolButton {
+            id: cardColorWheelButton
+            objectName: "card-color-wheel-button"
+            visible: overview.colorPickerSectionId.length > 0
+            flat: true
+            display: PC.AbstractButton.IconOnly
+            implicitWidth: Kirigami.Units.iconSizes.medium + Kirigami.Units.smallSpacing
+            implicitHeight: implicitWidth
+            text: overview.tr("Boom arm color picker", "Палитра цвета пантографа")
+            Accessible.name: text
+            PC.ToolTip.text: text + " — " + overview.tr("click to choose color; modes and effects are in device settings", "нажмите для выбора цвета; режимы и эффекты — в настройках устройства")
+            PC.ToolTip.visible: hovered
+            PC.ToolTip.delay: Kirigami.Units.toolTipDelay
+            onClicked: overview.colorWheelRequested(overview.colorPickerSectionId)
+
+            contentItem: Item {
+                Image {
+                    anchors.centerIn: parent
+                    width: Kirigami.Units.iconSizes.smallMedium
+                    height: width
+                    source: Qt.resolvedUrl("color-wheel.svg")
+                    fillMode: Image.PreserveAspectFit
+                    smooth: true
                 }
             }
         }

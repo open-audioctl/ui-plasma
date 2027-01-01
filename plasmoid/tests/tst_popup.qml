@@ -749,6 +749,88 @@ TestCase {
         compare(findChild(inCard, "device-name").text, "Studio Condenser X2");
     }
 
+    function test_mic_and_boom_share_row_and_color_wheel_opens_picker() {
+        const boomSnap = {
+            schemaVersion: "1.0",
+            locale: "en",
+            device: {
+                id: "boom-arm-1",
+                driverId: "fifine",
+                kind: "audio_interface",
+                vendor: "FIFINE",
+                model: "bm66pro",
+                displayName: "FIFINE BM66PRO",
+                visual: { themeIcon: "color-picker" }
+            },
+            connected: true,
+            writable: true,
+            outputNames: [],
+            subtitle: "Boom arm: Mute sync",
+            subtitleSectionId: "light",
+            metrics: [],
+            quickControls: [
+                { id: "light_on", kind: "toggle", label: "Light", writable: true, value: true }
+            ],
+            sections: [
+                { id: "light", title: "Lighting", subtitle: "Color sync and effects", icon: "color-picker", badge: true }
+            ]
+        };
+        // Even if boom arm precedes mic in overviews, mic must occupy left cell of first row.
+        const micSnap = makeMicrophoneSnapshot();
+        micSnap.subtitle = "Boom arm: Mute sync";
+        micSnap.subtitleSectionId = "boom-link";
+        micSnap.sections = [
+            { id: "mic", title: "Microphone", subtitle: "Gain", icon: "audio-input-microphone", badge: false },
+            { id: "boom-link", title: "Boom arm lighting", subtitle: "Color sync", icon: "color-picker", badge: true }
+        ];
+        popup.overviews = [boomSnap, makeHeadsetSnapshot(), micSnap];
+        waitForRendering(popup);
+
+        const micCard = findChild(popup, "input-device-card");
+        const boomCard = findChild(popup, "device-card-boom-arm-1");
+        verify(micCard && micCard.visible);
+        verify(boomCard && boomCard.visible);
+
+        const micPos = micCard.mapToItem(popup, 0, 0);
+        const boomPos = boomCard.mapToItem(popup, 0, 0);
+        verify(Math.abs(micPos.y - boomPos.y) < 2);
+        verify(boomPos.x > micPos.x + micCard.width * 0.5);
+
+        const micWheel = findChild(micCard, "card-color-wheel-button");
+        verify(micWheel && micWheel.visible);
+        compare(micWheel.display, 0); // AbstractButton.IconOnly — no text label drawn
+
+        sectionSpy.clear();
+        controlSpy.clear();
+        mouseClick(micWheel);
+        compare(popup.section, null);
+        verify(!popup.settingsHubOpen);
+        compare(sectionSpy.count, 1);
+        compare(sectionSpy.signalArguments[0][0], "dev-mic-1");
+        compare(sectionSpy.signalArguments[0][1], "boom-link");
+
+        const picker = findChild(popup, "card-color-picker");
+        verify(picker !== null);
+        tryVerify(function () { return picker.opened; });
+
+        // Switch to muted-color slot, set hue to cyan, apply -> 3 range writes for muted_rgb.
+        mouseClick(findChild(picker, "color-slot-muted"));
+        compare(picker.activeSlot, "muted");
+        picker.setHue(0.5);
+        picker.setSv(1.0, 1.0);
+        controlSpy.clear();
+        mouseClick(findChild(picker, "color-picker-apply"));
+        tryVerify(function () { return !picker.opened; });
+        compare(controlSpy.count, 3);
+        compare(controlSpy.signalArguments[0][0], "dev-mic-1");
+        compare(controlSpy.signalArguments[0][1], "muted_r");
+        compare(controlSpy.signalArguments[0][2], 0);
+        compare(controlSpy.signalArguments[1][1], "muted_g");
+        compare(controlSpy.signalArguments[1][2], 255);
+        compare(controlSpy.signalArguments[2][1], "muted_b");
+        compare(controlSpy.signalArguments[2][2], 255);
+    }
+
     function test_widths_and_themes_render_without_overlap() {
         for (const w of [340, 392, 540]) {
             popup.popupWidth = w;

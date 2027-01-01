@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.2.2] - 2027-01-01
+
+### Added
+- Two-column grid of hardware device cards on the Sound page (microphone first, then boom arm / extra hardware) so microphone and boom arm sit side-by-side on one row at standard popup width.
+- Compact card-edge rainbow color-wheel icon next to device settings with a rich hover tooltip; clicking opens an inline color picker popup (unmuted / muted swatches, HSV square and hue bar, icon-only apply/cancel) writing existing R/G/B range controls without navigating away.
+- Hover tooltip on the clickable device subtitle shortcut that jumps straight to its linked settings section.
+
+### Fixed
+- Primary audio output fallback now requires real `outputNames` routing nodes instead of any non-microphone device kind, so lighting accessories (`audio_interface` without outputs) never become primary output or input blocks.
+
 ## [1.2.1] - 2027-01-01
 
 ### Fixed

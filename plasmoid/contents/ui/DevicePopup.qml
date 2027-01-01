@@ -172,7 +172,7 @@ PlasmaExtras.Representation {
         let systemFallback = null;
         for (let i = 0; i < list.length; ++i) {
             const s = list[i];
-            if (s && s.device && (ListUtil.toList(s.outputNames).length > 0 || s.device.kind !== "microphone")) {
+            if (s && s.device && ListUtil.toList(s.outputNames).length > 0) {
                 if (ListUtil.isHardwareDriver(s)) {
                     return s;
                 }
@@ -267,6 +267,9 @@ PlasmaExtras.Representation {
         }
         return ids;
     }
+
+    property string activeColorTargetDeviceId: ""
+    property string activeColorTargetSectionId: ""
 
     implicitWidth: Math.max(340, Math.min(540, popupWidth))
     implicitHeight: 452
@@ -588,37 +591,50 @@ PlasmaExtras.Representation {
                     onFocusModel: modelId => Qt.callLater(page.focusReplacement, modelId)
                 }
 
-                PopupDeviceCard {
-                    id: outputDeviceCard
-                    objectName: "output-device-card"
-                    visible: page.soundPage && page.primaryOutputSnapshot !== null
-                    snapshot: page.primaryOutputSnapshot
-                    switcherDevices: page.overviews
-                    onDeviceSwitchRequested: function (deviceId) {
-                        page.selectManualDevice(deviceId);
-                    }
-                }
+                // Two-column device card grid: microphone first, then boom arm / extra hardware
+                // so microphone and boom arm sit side-by-side on one row.
+                GridLayout {
+                    id: deviceCardsGrid
+                    objectName: "device-cards-grid"
+                    visible: page.soundPage
+                    Layout.fillWidth: true
+                    columns: 2
+                    uniformCellWidths: true
+                    columnSpacing: Kirigami.Units.mediumSpacing
+                    rowSpacing: Kirigami.Units.mediumSpacing
 
-                PopupDeviceCard {
-                    id: inputDeviceCard
-                    objectName: "input-device-card"
-                    visible: page.soundPage && page.independentInputSnapshot !== null
-                    snapshot: page.independentInputSnapshot
-                    switcherDevices: page.inputSwitcherDevices.length > 1 ? page.inputSwitcherDevices : []
-                    onDeviceSwitchRequested: function (deviceId) {
-                        page.selectManualInputDevice(deviceId);
+                    PopupDeviceCard {
+                        id: inputDeviceCard
+                        objectName: "input-device-card"
+                        visible: page.soundPage && page.independentInputSnapshot !== null
+                        snapshot: page.independentInputSnapshot
+                        switcherDevices: page.inputSwitcherDevices.length > 1 ? page.inputSwitcherDevices : []
+                        onDeviceSwitchRequested: function (deviceId) {
+                            page.selectManualInputDevice(deviceId);
+                        }
                     }
-                }
 
-                Repeater {
-                    id: extraCards
-                    // Reuse cards on battery and control updates.
-                    model: page.additionalHardware.length
-                    delegate: PopupDeviceCard {
-                        required property int index
-                        objectName: "device-card-" + deviceId
-                        visible: page.soundPage && snapshot !== null
-                        snapshot: page.additionalHardware[index] ?? null
+                    Repeater {
+                        id: extraCards
+                        // Reuse cards on battery and control updates.
+                        model: page.additionalHardware.length
+                        delegate: PopupDeviceCard {
+                            required property int index
+                            objectName: "device-card-" + deviceId
+                            visible: page.soundPage && snapshot !== null
+                            snapshot: page.additionalHardware[index] ?? null
+                        }
+                    }
+
+                    PopupDeviceCard {
+                        id: outputDeviceCard
+                        objectName: "output-device-card"
+                        visible: page.soundPage && page.primaryOutputSnapshot !== null
+                        snapshot: page.primaryOutputSnapshot
+                        switcherDevices: page.overviews
+                        onDeviceSwitchRequested: function (deviceId) {
+                            page.selectManualDevice(deviceId);
+                        }
                     }
                 }
 
@@ -732,9 +748,27 @@ PlasmaExtras.Representation {
         }
     }
 
+    CardColorPicker {
+        id: cardColorPicker
+        objectName: "card-color-picker"
+        translations: page.translations
+        sectionSnapshot: (page.sectionSnapshot
+            && String(page.sectionSnapshot.deviceId || "") === page.activeColorTargetDeviceId
+            && String(page.sectionSnapshot.sectionId || "") === page.activeColorTargetSectionId)
+            ? page.sectionSnapshot : null
+        onApplyRequested: function (targetDeviceId, slotPrefix, r, g, b) {
+            page.requestControlWrite(targetDeviceId, slotPrefix + "_r", r, null, false);
+            page.requestControlWrite(targetDeviceId, slotPrefix + "_g", g, null, false);
+            page.requestControlWrite(targetDeviceId, slotPrefix + "_b", b, null, false);
+        }
+    }
+
     component PopupDeviceCard: DeviceOverview {
         id: deviceCard
         Layout.fillWidth: true
+        Layout.minimumWidth: 0
+        Layout.alignment: Qt.AlignTop
+        compactCard: true
         artworkSource: page.assetForSnapshot(deviceCard.snapshot)
         showArtwork: page.showHeadsetArtwork
         showInlineControls: page.showInlineNoiseSettings
@@ -745,6 +779,16 @@ PlasmaExtras.Representation {
         onSectionRequested: function (sectionId, fromHub) {
             if (deviceCard.snapshot && deviceCard.snapshot.device) {
                 page.openSectionFor(deviceCard.snapshot.device.id, sectionId, fromHub);
+            }
+        }
+        onColorWheelRequested: function (sectionId) {
+            if (deviceCard.snapshot && deviceCard.snapshot.device) {
+                const devId = String(deviceCard.snapshot.device.id);
+                page.activeColorTargetDeviceId = devId;
+                page.activeColorTargetSectionId = String(sectionId);
+                // Reuse the section fetch channel without navigating away from the overview.
+                page.sectionRequested(devId, String(sectionId));
+                cardColorPicker.openFor(devId, String(sectionId));
             }
         }
         onSettingsHubRequested: {

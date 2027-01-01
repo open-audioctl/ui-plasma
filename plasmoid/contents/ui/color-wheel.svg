@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24">
+  <g>
+    <path d="M12 12 L22 12 A10 10 0 0 0 20.66 7 Z" fill="#f43f5e" fill-rule="evenodd"/>
+    <path d="M12 12 L20.66 7 A10 10 0 0 0 17 3.34 Z" fill="#f97316" fill-rule="evenodd"/>
+    <path d="M12 12 L17 3.34 A10 10 0 0 0 12 2 Z" fill="#eab308" fill-rule="evenodd"/>
+    <path d="M12 12 L12 2 A10 10 0 0 0 7 3.34 Z" fill="#a3e635" fill-rule="evenodd"/>
+    <path d="M12 12 L7 3.34 A10 10 0 0 0 3.34 7 Z" fill="#22c55e" fill-rule="evenodd"/>
+    <path d="M12 12 L3.34 7 A10 10 0 0 0 2 12 Z" fill="#14b8a6" fill-rule="evenodd"/>
+    <path d="M12 12 L2 12 A10 10 0 0 0 3.34 17 Z" fill="#06b6d4" fill-rule="evenodd"/>
+    <path d="M12 12 L3.34 17 A10 10 0 0 0 7 20.66 Z" fill="#3b82f6" fill-rule="evenodd"/>
+    <path d="M12 12 L7 20.66 A10 10 0 0 0 12 22 Z" fill="#6366f1" fill-rule="evenodd"/>
+    <path d="M12 12 L12 22 A10 10 0 0 0 17 20.66 Z" fill="#8b5cf6" fill-rule="evenodd"/>
+    <path d="M12 12 L17 20.66 A10 10 0 0 0 20.66 17 Z" fill="#d946ef" fill-rule="evenodd"/>
+    <path d="M12 12 L20.66 17 A10 10 0 0 0 22 12 Z" fill="#ec4899" fill-rule="evenodd"/>
+  </g>
+  <circle cx="12" cy="12" r="4.3" fill="#2b2e33" stroke="#d0d3d8" stroke-width="0.6"/>
+</svg>
