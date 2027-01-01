@@ -891,7 +891,7 @@ TestCase {
         mouseClick(findChild(picker, "color-picker-apply"));
         tryVerify(() => !picker.opened);
         compare(controlSpy.signalArguments.map(args => [args[1], args[2]]),
-            [["effect", "static"], ["link_mode", "mic_color"], ["light_on", true]]);
+            [["link_mode", "mic_color"]]);
 
         mouseClick(findChild(micCard, "subtitle-shortcut"));
         tryCompare(popup, "activeDeviceId", "dev-mic-1");

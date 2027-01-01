@@ -741,21 +741,7 @@ PlasmaExtras.Representation {
                         cardColorPicker.openFor(page.activeDeviceId, page.section.id, slot);
                     }
                     onControlChangeRequested: function (controlId, value, confirmPrompt, expectsReconnect) {
-                        const snapshot = page.sectionSnapshot;
                         page.requestControlWrite(page.activeDeviceId, controlId, value, confirmPrompt, expectsReconnect);
-                        if (snapshot?.sectionId === "boom-link" && /^(mic|unmuted|muted)_preset$/.test(controlId)
-                                && !confirmPrompt && !expectsReconnect) {
-                            for (const group of snapshot.groups) {
-                                for (const c of group.controls) {
-                                    if (!c.writable || c.confirm || c.expectsReconnect) continue;
-                                    if (c.id === "effect" && c.value === "flow") {
-                                        page.requestControlWrite(snapshot.deviceId, "effect", "static", null, false);
-                                    } else if (c.id === "light_on" && !c.value) {
-                                        page.requestControlWrite(snapshot.deviceId, "light_on", true, null, false);
-                                    }
-                                }
-                            }
-                        }
                     }
                     onActionTriggered: function (actionId, args, confirmPrompt, expectsReconnect) {
                         page.requestActionInvoke(page.activeDeviceId, actionId, args, confirmPrompt, expectsReconnect);
@@ -796,19 +782,12 @@ PlasmaExtras.Representation {
                 writeChanged(slot + "_g", parts[1]);
                 writeChanged(slot + "_b", parts[2]);
             }
-            // Flow generates its own rainbow and ignores the selected base color.
-            if (cardColorPicker.findControlValue("effect", "static") === "flow") {
-                writeChanged("effect", "static");
-            }
             // The driver can switch mode while writing a different color slot.
             // Reassert the final selection after those writes, even if it was active on open.
             const otherModeEdited = Object.keys(colors).some(slot => mode === "mic_color"
                 ? slot !== "mic" : mode === "manual" ? slot !== "unmuted" : slot === "mic");
             if (otherModeEdited || cardColorPicker.findControlValue("link_mode", null) !== mode) {
                 page.requestControlWrite(targetDeviceId, "link_mode", mode, null, false);
-            }
-            if (!cardColorPicker.findControlValue("light_on", true)) {
-                writeChanged("light_on", true);
             }
         }
     }

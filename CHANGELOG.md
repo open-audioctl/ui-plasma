@@ -11,6 +11,7 @@ All notable changes to this project will be documented in this file. The format 
 ### Fixed
 - Preserve the driver-localized lighting mode labels, hints, and group order in the boom arm section instead of overriding them in the widget.
 - Reapply the selected color mode after editing colors from another slot, and keep light and static effect enabled when a preset is chosen.
+- Remove redundant widget-side lighting writes; the driver owns turning the light on and switching Flow to Static when a color preset or channel is written.
 - Restore missing translations for all new color UI strings across the 14 widget catalogs and check translation parity during QML lint.
 
 ## [1.2.8] - 2027-01-01
