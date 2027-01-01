@@ -370,6 +370,7 @@ PlasmaExtras.Representation {
     }
 
     function reset() {
+        cardColorPicker.close();
         tab = 0;
         pendingConfirm = null;
         settingsHubOpen = false;
@@ -751,18 +752,36 @@ PlasmaExtras.Representation {
     CardColorPicker {
         id: cardColorPicker
         objectName: "card-color-picker"
+        microphoneMuted: Boolean(page.mixer?.input?.muted)
         translations: page.translations
         sectionSnapshot: (page.sectionSnapshot
             && String(page.sectionSnapshot.deviceId || "") === page.activeColorTargetDeviceId
             && String(page.sectionSnapshot.sectionId || "") === page.activeColorTargetSectionId)
             ? page.sectionSnapshot : null
+        onClosed: {
+            if (!page.section && page.activeColorTargetDeviceId) {
+                page.sectionRequested(page.activeColorTargetDeviceId, "");
+            }
+            page.activeColorTargetDeviceId = "";
+            page.activeColorTargetSectionId = "";
+        }
         onApplyRequested: function (targetDeviceId, slotPrefix, r, g, b) {
-            page.requestControlWrite(targetDeviceId, slotPrefix + "_r", r, null, false);
-            page.requestControlWrite(targetDeviceId, slotPrefix + "_g", g, null, false);
-            page.requestControlWrite(targetDeviceId, slotPrefix + "_b", b, null, false);
-            // Applying the microphone color slot also switches link mode to mirror it.
-            if (slotPrefix === "mic") {
-                page.requestControlWrite(targetDeviceId, "link_mode", "mic_color", null, false);
+            function writeChanged(id, value) {
+                if (cardColorPicker.findControlValue(id, null) !== value) {
+                    page.requestControlWrite(targetDeviceId, id, value, null, false);
+                }
+            }
+            writeChanged(slotPrefix + "_r", r);
+            writeChanged(slotPrefix + "_g", g);
+            writeChanged(slotPrefix + "_b", b);
+            // Flow generates its own rainbow and ignores the selected base color.
+            if (cardColorPicker.findControlValue("effect", "static") === "flow") {
+                writeChanged("effect", "static");
+            }
+            const mode = slotPrefix === "mic" ? "mic_color" : "mute_sync";
+            writeChanged("link_mode", mode);
+            if (!cardColorPicker.findControlValue("light_on", true)) {
+                writeChanged("light_on", true);
             }
         }
     }

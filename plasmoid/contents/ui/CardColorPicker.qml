@@ -16,6 +16,7 @@ QQC2.Popup {
     property string activeSlot: "unmuted"
     property var slotColors: ({ "unmuted": "#22c55e", "muted": "#e82a2a", "mic": "#38bdf8" })
     property bool initialized: false
+    property bool microphoneMuted: false
     property real hue: 0.33
     property real saturation: 0.6
     property real value: 0.8
@@ -116,7 +117,8 @@ QQC2.Popup {
         if (initialized || sectionSnapshot?.deviceId !== deviceId || sectionSnapshot?.sectionId !== sectionId) {
             return;
         }
-        activeSlot = findControlValue("link_mode", "mute_sync") === "mic_color" ? "mic" : "unmuted";
+        const mode = findControlValue("link_mode", "mute_sync");
+        activeSlot = mode === "mic_color" ? "mic" : mode === "mute_sync" && microphoneMuted ? "muted" : "unmuted";
         slotColors = {
             "unmuted": colorToHex(Qt.rgba(
                 Number(findControlValue("unmuted_r", 34)) / 255,
@@ -164,82 +166,68 @@ QQC2.Popup {
         radius: Kirigami.Units.cornerRadius
     }
 
+    component SlotButton: PC.ToolButton {
+        id: swatch
+        required property string slot
+        required property string symbol
+        objectName: "color-slot-" + slot
+        flat: true
+        enabled: picker.initialized
+        display: PC.AbstractButton.IconOnly
+        PC.ToolTip.text: text
+        PC.ToolTip.visible: hovered
+        onClicked: {
+            picker.activeSlot = slot;
+            picker.loadSlotIntoHandles(slot);
+        }
+        contentItem: Rectangle {
+            implicitWidth: Kirigami.Units.iconSizes.large
+            implicitHeight: implicitWidth
+            radius: width / 2
+            color: picker.slotColors[swatch.slot]
+            border.width: picker.activeSlot === swatch.slot ? 3 : 1
+            border.color: picker.activeSlot === swatch.slot ? Kirigami.Theme.highlightColor : Kirigami.Theme.disabledTextColor
+            Kirigami.Icon {
+                anchors.centerIn: parent
+                width: Kirigami.Units.iconSizes.smallMedium
+                height: width
+                source: swatch.symbol
+                isMask: true
+                color: parent.color.hslLightness > 0.55 || parent.color.g > 0.65 ? "black" : "white"
+            }
+        }
+    }
+
     contentItem: ColumnLayout {
         spacing: Kirigami.Units.mediumSpacing
 
-        // Target color swatches: unmuted and muted colors — icons/colors only, hints on hover.
         RowLayout {
             Layout.alignment: Qt.AlignHCenter
             spacing: Kirigami.Units.mediumSpacing
 
-            PC.ToolButton {
-                id: slotMicBtn
-                objectName: "color-slot-mic"
-                flat: true
-                display: PC.AbstractButton.IconOnly
-                text: picker.tr("Manually match the boom arm to the microphone color", "Подобрать цвет пантографа под микрофон вручную")
-                PC.ToolTip.text: text
-                PC.ToolTip.visible: hovered
-                onClicked: {
-                    picker.activeSlot = "mic";
-                    picker.loadSlotIntoHandles("mic");
-                }
-                contentItem: Rectangle {
-                    implicitWidth: Kirigami.Units.iconSizes.large
-                    implicitHeight: implicitWidth
-                    radius: width / 2
-                    color: picker.slotColors["mic"]
-                    border.width: picker.activeSlot === "mic" ? 3 : 1
-                    border.color: picker.activeSlot === "mic"
-                        ? Kirigami.Theme.highlightColor : Kirigami.Theme.disabledTextColor
-                }
+            SlotButton {
+                slot: "mic"
+                symbol: "color-picker"
+                text: picker.tr("Fixed boom arm color", "Постоянный цвет пантографа")
             }
-
-            PC.ToolButton {
-                id: slotUnmutedBtn
-                objectName: "color-slot-unmuted"
-                flat: true
-                display: PC.AbstractButton.IconOnly
+            SlotButton {
+                slot: "unmuted"
+                symbol: "microphone-sensitivity-high"
                 text: picker.tr("Color when microphone is on", "Цвет при включённом звуке микрофона")
-                PC.ToolTip.text: text
-                PC.ToolTip.visible: hovered
-                onClicked: {
-                    picker.activeSlot = "unmuted";
-                    picker.loadSlotIntoHandles("unmuted");
-                }
-                contentItem: Rectangle {
-                    implicitWidth: Kirigami.Units.iconSizes.large
-                    implicitHeight: implicitWidth
-                    radius: width / 2
-                    color: picker.slotColors["unmuted"]
-                    border.width: picker.activeSlot === "unmuted" ? 3 : 1
-                    border.color: picker.activeSlot === "unmuted"
-                        ? Kirigami.Theme.highlightColor : Kirigami.Theme.disabledTextColor
-                }
             }
-
-            PC.ToolButton {
-                id: slotMutedBtn
-                objectName: "color-slot-muted"
-                flat: true
-                display: PC.AbstractButton.IconOnly
+            SlotButton {
+                slot: "muted"
+                symbol: "microphone-sensitivity-muted"
                 text: picker.tr("Color when microphone is muted", "Цвет при выключенном звуке микрофона")
-                PC.ToolTip.text: text
-                PC.ToolTip.visible: hovered
-                onClicked: {
-                    picker.activeSlot = "muted";
-                    picker.loadSlotIntoHandles("muted");
-                }
-                contentItem: Rectangle {
-                    implicitWidth: Kirigami.Units.iconSizes.large
-                    implicitHeight: implicitWidth
-                    radius: width / 2
-                    color: picker.slotColors["muted"]
-                    border.width: picker.activeSlot === "muted" ? 3 : 1
-                    border.color: picker.activeSlot === "muted"
-                        ? Kirigami.Theme.highlightColor : Kirigami.Theme.disabledTextColor
-                }
             }
+        }
+
+        PC.Label {
+            Layout.alignment: Qt.AlignHCenter
+            font: Kirigami.Theme.smallFont
+            text: picker.activeSlot === "mic" ? picker.tr("Fixed color", "Постоянный цвет")
+                : picker.activeSlot === "muted" ? picker.tr("When muted", "Когда микрофон выключен")
+                : picker.tr("When unmuted", "Когда микрофон включён")
         }
 
         // Saturation / Value square

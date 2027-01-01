@@ -253,6 +253,7 @@ Item {
                     delete openCopy[oldPath];
                 }
                 delete pendCopy[oldPath];
+                pendingControlWrites = pendingControlWrites.filter(e => e.path !== oldPath);
                 if (oldId) {
                     delete id2p[oldId];
                     delete ovCopy[oldId];
@@ -479,6 +480,12 @@ Item {
     function fetchSection(deviceId, sectionId) {
         const devId = String(deviceId || "");
         const secId = String(sectionId || "");
+        // A newly opened section must not initialize editors from a previous visit.
+        if (secId && (activeSectionDeviceId !== devId || activeSectionId !== secId) && sectionsByDevice[devId]?.[secId]) {
+            const deviceSections = Object.assign({}, sectionsByDevice[devId]);
+            delete deviceSections[secId];
+            sectionsByDevice = Object.assign({}, sectionsByDevice, { [devId]: deviceSections });
+        }
         activeSectionDeviceId = devId;
         activeSectionId = secId;
         if (!active || !devId || !secId || !serviceRegistered) {
@@ -576,12 +583,13 @@ Item {
             value: value,
             confirmed: Boolean(confirmed),
             expectsReconnect: Boolean(expectsReconnect),
-            generation: requestGeneration
+            path: deviceIdToPath[devId]
         };
-        if (busy) {
+        // An accepted edit belongs to this device, not to the current popup view.
+        // Device removal and service owner changes discard pending writes.
+        if (busy || pendingControlWrites.length > 0) {
             const next = pendingControlWrites.filter(function (e) {
-                return !(e.deviceId === entry.deviceId && e.controlId === entry.controlId)
-                    && e.generation === entry.generation;
+                return !(e.deviceId === entry.deviceId && e.controlId === entry.controlId);
             });
             next.push(entry);
             pendingControlWrites = next;
@@ -595,7 +603,7 @@ Item {
             return;
         }
         const queue = pendingControlWrites.filter(function (e) {
-            return e.generation === requestGeneration && Boolean(deviceIdToPath[e.deviceId]);
+            return deviceIdToPath[e.deviceId] === e.path;
         });
         if (queue.length === 0) {
             if (pendingControlWrites.length !== 0) {
@@ -655,6 +663,7 @@ Item {
                 closeSessionByPath(path);
             }
         }, function (msg, errName) {
+            pendingControlWrites = pendingControlWrites.filter(e => e.path !== path);
             busy = false;
             if (ReconnectState.isStaleGeneration(gen, requestGeneration)) {
                 if (!active) {
@@ -821,6 +830,10 @@ Item {
             }
         }
         function deliver() {
+            // Pending D-Bus replies can outlive the applet during teardown.
+            if (!bus) {
+                return;
+            }
             // Legacy registration stays true across a direct owner swap. A reply
             // from the previous process can arrive before the next polling tick.
             if (bus.watching && !bus.supportsSignals && ownerGeneration === bus.ownerGeneration) {

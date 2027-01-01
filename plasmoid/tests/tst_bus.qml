@@ -12,6 +12,7 @@ TestCase {
 
         DeviceClient {
             property var closed: []
+            property var writes: []
             property QtObject writeReply: QtObject {
                 property bool isFinished: false
                 property var error: null
@@ -24,6 +25,9 @@ TestCase {
                 if (member === "CloseSession") {
                     closed = closed.concat(path);
                     return null;
+                }
+                if (member === "SetControl") {
+                    writes.push(payload[0]);
                 }
                 return writeReply;
             }
@@ -83,6 +87,31 @@ TestCase {
         client.writeReply.finished();
         compare(client.closed, [path]);
         compare(client.busy, false);
+    }
+
+    function test_accepted_color_change_survives_popup_close() {
+        const client = beginWrite();
+        client.setControl("a", "mic_b", 255, false, false);
+        client.setControl("a", "link_mode", "mic_color", false, false);
+        client.active = false;
+        client.writeReply.finished();
+        tryVerify(() => client.writes.length === 2);
+        client.writeReply.finished();
+        tryVerify(() => client.writes.length === 3);
+        compare(client.writes, ["mode", "mic_b", "link_mode"]);
+        client.writeReply.finished();
+        tryCompare(client, "busy", false);
+    }
+
+    function test_pending_color_does_not_follow_replug() {
+        const client = beginWrite();
+        client.setControl("a", "link_mode", "mic_color", false, false);
+        client.handleDevicePathsUpdated([]);
+        client.handleDevicePathsUpdated([path]);
+        client.applySnapshot({device: {id: "a"}}, path);
+        client.writeReply.finished();
+        client.flushNextControlWrite();
+        compare(client.writes, ["mode"]);
     }
 
     function test_removed_device_releases_session() {

@@ -140,6 +140,7 @@ ColumnLayout {
             PC.Label {
                 id: deviceNameLabel
                 objectName: "device-name"
+                Layout.leftMargin: subtitleShortcut.leftPadding
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
                 text: overview.descriptor ? String(overview.descriptor.displayName || "") : ""
@@ -170,8 +171,6 @@ ColumnLayout {
                 visible: overview.subtitle.length > 0 && overview.shortcutId.length > 0
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
-                // Let the frame extend into the gap so the text stays aligned with the title.
-                Layout.leftMargin: -Math.min(leftPadding, Kirigami.Units.mediumSpacing)
                 flat: true
                 text: overview.subtitle
                 Accessible.name: deviceNameLabel.text + ", " + text
@@ -203,6 +202,7 @@ ColumnLayout {
             PC.Label {
                 id: subtitlePlain
                 objectName: "subtitle-plain"
+                Layout.leftMargin: subtitleShortcut.leftPadding
                 visible: overview.subtitle.length > 0 && overview.shortcutId.length === 0
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
@@ -316,6 +316,7 @@ ColumnLayout {
             id: cardColorWheelButton
             objectName: "card-color-wheel-button"
             visible: overview.lightingSection !== null
+            enabled: !overview.busy
             flat: true
             display: PC.AbstractButton.IconOnly
             text: String(overview.lightingSection?.title || "")

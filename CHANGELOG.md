@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.2.8] - 2027-01-01
+
+### Fixed
+- Color selection activates the chosen fixed or mute-linked lighting mode. Applying a color turns on the light and switches a rainbow effect to a solid color. Pending changes finish when the popup closes.
+- Device titles and subtitles share the native button padding.
+
 ## [1.2.7] - 2027-01-01
 
 ### Fixed

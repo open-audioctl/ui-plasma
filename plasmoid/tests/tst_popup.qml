@@ -853,7 +853,7 @@ TestCase {
         tryCompare(picker, "activeSlot", "mic");
         compare(picker.pickedHex, "#ff8000");
 
-        // Switch to muted-color slot, set hue to cyan, apply -> 3 range writes for muted_rgb.
+        // Applying a mute color must also leave fixed-color mode.
         mouseClick(findChild(picker, "color-slot-muted"));
         compare(picker.activeSlot, "muted");
         picker.setHue(0.5);
@@ -861,7 +861,9 @@ TestCase {
         controlSpy.clear();
         mouseClick(findChild(picker, "color-picker-apply"));
         tryVerify(function () { return !picker.opened; });
-        compare(controlSpy.count, 3);
+        compare(controlSpy.count, 4);
+        compare(controlSpy.signalArguments[3][1], "link_mode");
+        compare(controlSpy.signalArguments[3][2], "mute_sync");
         compare(controlSpy.signalArguments[0][0], "dev-mic-1");
         compare(controlSpy.signalArguments[0][1], "muted_r");
         compare(controlSpy.signalArguments[0][2], 0);
@@ -869,6 +871,27 @@ TestCase {
         compare(controlSpy.signalArguments[1][2], 255);
         compare(controlSpy.signalArguments[2][1], "muted_b");
         compare(controlSpy.signalArguments[2][2], 255);
+        compare(sectionSpy.signalArguments[sectionSpy.count - 1][1], "");
+
+        popup.sectionSnapshot = null;
+        mouseClick(micWheel);
+        tryVerify(() => picker.opened);
+        popup.sectionSnapshot = {
+            deviceId: "dev-mic-1", sectionId: "boom-link",
+            groups: [{ controls: [
+                { id: "link_mode", value: "mute_sync" }, { id: "effect", value: "flow" },
+                { id: "light_on", value: false }, { id: "mic_r", value: 1 },
+                { id: "mic_g", value: 2 }, { id: "mic_b", value: 3 }
+            ] }]
+        };
+        tryCompare(picker, "initialized", true);
+        mouseClick(findChild(picker, "color-slot-mic"));
+        compare(picker.pickedHex, "#010203");
+        controlSpy.clear();
+        mouseClick(findChild(picker, "color-picker-apply"));
+        tryVerify(() => !picker.opened);
+        compare(controlSpy.signalArguments.map(args => [args[1], args[2]]),
+            [["effect", "static"], ["link_mode", "mic_color"], ["light_on", true]]);
 
         mouseClick(findChild(micCard, "subtitle-shortcut"));
         tryCompare(popup, "activeDeviceId", "dev-mic-1");
