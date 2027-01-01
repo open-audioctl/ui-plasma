@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.3.0] - 2027-01-02
+
+### Changed
+- The color picker shows the active RGB groups and localized titles supplied by the driver. Apply sends only the channels you changed. Cancel discards all color drafts.
+- Microphones and matching audio interfaces share a card when their driver links them through a color section. Light power uses the standard quick controls.
+
 ## [1.2.9] - 2027-01-01
 
 ### Added

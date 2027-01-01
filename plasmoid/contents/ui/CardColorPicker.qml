@@ -6,200 +6,109 @@ import QtQuick.Controls as QQC2
 import org.kde.kirigami as Kirigami
 import org.kde.plasma.components as PC
 import "I18n.js" as I18n
+import "RgbColor.js" as RgbColor
 
 QQC2.Popup {
     id: picker
 
-    property string deviceId: ""
-    property string sectionId: ""
-    property var sectionSnapshot: null
-    property string activeSlot: "unmuted"
-    property var slotColors: ({ "unmuted": "#22c55e", "muted": "#e82a2a", "mic": "#38bdf8" })
-    property var initialColors: ({})
-    property string initialMode: ""
-    property string requestedSlot: ""
-    property bool initialized: false
-    property bool microphoneMuted: false
-    property real hue: 0.33
-    property real saturation: 0.6
-    property real value: 0.8
-    property bool syncingSlot: false
-
+    required property string sectionTitle
+    required property var groups
+    required property bool loading
     property ShellTranslations translations: null
+    property string selectedPrefix: ""
+    property var drafts: ({})
+    property real hue
+    property real saturation
+    property real value
 
-    signal applyRequested(string deviceId, var colors, string mode)
+    readonly property var activeGroup: groups.find(group => group.rgb.prefix === selectedPrefix) || groups[0] || null
+    readonly property bool initialized: activeGroup !== null
+    readonly property var activeRgb: initialized ? draftRgb(activeGroup) : []
+    readonly property string pickedHex: initialized ? RgbColor.toHex(activeRgb) : ""
+
+    signal applyRequested(var writes)
 
     function tr(enText, ruText) {
         return translations ? translations.tr(enText, ruText) : I18n.tr(null, enText, ruText);
     }
 
-    readonly property color pickedColor: Qt.hsva(hue, saturation, value, 1)
-    readonly property string pickedHex: colorToHex(pickedColor)
-
-    function colorToHex(c) {
-        const r = Math.max(0, Math.min(255, Math.round(c.r * 255)));
-        const g = Math.max(0, Math.min(255, Math.round(c.g * 255)));
-        const b = Math.max(0, Math.min(255, Math.round(c.b * 255)));
-        return "#" + ("0" + r.toString(16)).slice(-2)
-            + ("0" + g.toString(16)).slice(-2)
-            + ("0" + b.toString(16)).slice(-2);
+    function draftRgb(group) {
+        return group.rgb.channels.map(c => drafts[c.id] ?? c.value);
     }
 
-    function hexToRgbParts(hex) {
-        const s = String(hex || "#000000").replace("#", "");
-        return [
-            parseInt(s.slice(0, 2), 16) || 0,
-            parseInt(s.slice(2, 4), 16) || 0,
-            parseInt(s.slice(4, 6), 16) || 0
-        ];
+    // Track edits per channel so a new snapshot can refresh untouched values.
+    function updateDraft(rgb) {
+        const next = Object.assign({}, drafts);
+        activeGroup.rgb.channels.forEach((c, i) => {
+            if (rgb[i] === c.value) delete next[c.id];
+            else next[c.id] = rgb[i];
+        });
+        drafts = next;
     }
 
-    function colorToHsv(c) {
-        const r = c.r, g = c.g, b = c.b;
-        const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
-        const d = mx - mn;
-        let h = 0;
-        if (d > 0.00001) {
-            if (mx === r) h = ((g - b) / d) % 6;
-            else if (mx === g) h = (b - r) / d + 2;
-            else h = (r - g) / d + 4;
-            h = (h / 6 + 1) % 1;
-        }
-        return { h: h, s: mx > 0 ? d / mx : 0, v: mx };
+    function loadHandles(rgb) {
+        const color = Qt.rgba(rgb[0] / 255, rgb[1] / 255, rgb[2] / 255, 1);
+        hue = Math.max(0, color.hsvHue);
+        saturation = color.hsvSaturation;
+        value = color.hsvValue;
     }
 
-    function refreshHexInput() {
-        if (hexInput) {
-            hexInput.text = pickedHex.toUpperCase();
-        }
-    }
-
-    function applyHexText(raw) {
-        const match = /^#?([0-9A-Fa-f]{6})$/.exec(String(raw || "").trim());
-        if (!match) {
-            return false;
-        }
-        const next = Object.assign({}, slotColors);
-        next[activeSlot] = "#" + match[1].toLowerCase();
-        slotColors = next;
-        loadSlotIntoHandles(activeSlot);
-        return true;
-    }
-
-    function loadSlotIntoHandles(slot) {
-        syncingSlot = true;
-        const hsv = colorToHsv(Qt.color(String(slotColors[slot] || "#22c55e")));
-        hue = hsv.h;
-        saturation = hsv.s;
-        value = hsv.v;
-        syncingSlot = false;
-        refreshHexInput();
-    }
-
-    function commitHandlesToSlot() {
-        if (syncingSlot) {
-            return;
-        }
-        const next = Object.assign({}, slotColors);
-        next[activeSlot] = colorToHex(Qt.hsva(hue, saturation, value, 1));
-        slotColors = next;
+    function updateFromHandles() {
+        const color = Qt.hsva(hue, saturation, value, 1);
+        updateDraft([color.r, color.g, color.b].map(channel => Math.round(channel * 255)));
     }
 
     function setHue(nextHue) {
-        syncingSlot = true;
         hue = Math.max(0, Math.min(1, nextHue));
-        syncingSlot = false;
-        commitHandlesToSlot();
+        updateFromHandles();
     }
 
     function setSv(nextSat, nextVal) {
-        syncingSlot = true;
         saturation = Math.max(0, Math.min(1, nextSat));
         value = Math.max(0, Math.min(1, nextVal));
-        syncingSlot = false;
-        commitHandlesToSlot();
+        updateFromHandles();
     }
 
     function setChannel(index, channel) {
-        const parts = hexToRgbParts(slotColors[activeSlot]);
-        parts[index] = Math.round(channel);
-        const next = Object.assign({}, slotColors);
-        next[activeSlot] = colorToHex(Qt.rgba(parts[0] / 255, parts[1] / 255, parts[2] / 255, 1));
-        slotColors = next;
-        loadSlotIntoHandles(activeSlot);
+        const rgb = draftRgb(activeGroup);
+        rgb[index] = Math.round(channel);
+        updateDraft(rgb);
+        loadHandles(rgb);
+    }
+
+    function acceptHex() {
+        const rgb = RgbColor.fromHex(hexInput.text);
+        if (initialized && rgb) {
+            updateDraft(rgb);
+            loadHandles(rgb);
+        }
+        hexInput.text = pickedHex.toUpperCase();
     }
 
     function submitColors() {
-        const changed = {};
-        for (const slot of ["mic", "unmuted", "muted"]) {
-            if (initialColors[slot] !== slotColors[slot]) {
-                changed[slot] = hexToRgbParts(slotColors[slot]);
-            }
-        }
-        const manual = initialMode === "manual" && activeSlot === "unmuted";
-        const mode = activeSlot === "mic" ? "mic_color" : manual ? "manual" : "mute_sync";
-        applyRequested(deviceId, changed, mode);
-    }
-
-    function findControlValue(cid, fallback) {
-        const snap = sectionSnapshot;
-        if (!snap || !snap.groups) {
-            return fallback;
-        }
-        for (const grp of snap.groups) {
-            for (const c of (grp.controls || [])) {
-                if (c && String(c.id) === cid) {
-                    return c.value;
+        const writes = [];
+        for (const group of groups) {
+            for (const channel of group.rgb.channels) {
+                const value = drafts[channel.id];
+                if (value !== undefined && value !== channel.value) {
+                    writes.push({controlId: channel.id, value});
                 }
             }
         }
-        return fallback;
+        applyRequested(writes);
     }
 
-    function readSlotsFromSection() {
-        if (initialized || sectionSnapshot?.deviceId !== deviceId || sectionSnapshot?.sectionId !== sectionId) {
-            return;
-        }
-        const mode = findControlValue("link_mode", "mute_sync");
-        initialMode = mode;
-        activeSlot = requestedSlot || (mode === "mic_color" ? "mic" : mode === "mute_sync" && microphoneMuted ? "muted" : "unmuted");
-        slotColors = {
-            "unmuted": colorToHex(Qt.rgba(
-                Number(findControlValue("unmuted_r", 34)) / 255,
-                Number(findControlValue("unmuted_g", 197)) / 255,
-                Number(findControlValue("unmuted_b", 94)) / 255, 1)),
-            "muted": colorToHex(Qt.rgba(
-                Number(findControlValue("muted_r", 232)) / 255,
-                Number(findControlValue("muted_g", 42)) / 255,
-                Number(findControlValue("muted_b", 42)) / 255, 1)),
-            "mic": colorToHex(Qt.rgba(
-                Number(findControlValue("mic_r", 56)) / 255,
-                Number(findControlValue("mic_g", 189)) / 255,
-                Number(findControlValue("mic_b", 248)) / 255, 1))
-        };
-        initialColors = slotColors;
-        loadSlotIntoHandles(activeSlot);
-        refreshHexInput();
-        initialized = true;
-    }
-
-    function openFor(targetDeviceId, targetSectionId, slot) {
-        requestedSlot = slot || "";
-        deviceId = String(targetDeviceId || "");
-        sectionId = String(targetSectionId || "");
-        initialized = false;
-        readSlotsFromSection();
+    function openFor(group) {
+        drafts = {};
+        selectedPrefix = group?.rgb.prefix || "";
+        if (activeGroup) loadHandles(draftRgb(activeGroup));
         open();
     }
 
-    onSectionSnapshotChanged: {
-        if (visible) {
-            readSlotsFromSection();
-        }
+    onActiveGroupChanged: {
+        if (activeGroup) loadHandles(draftRgb(activeGroup));
     }
-    onPickedHexChanged: refreshHexInput()
-    onActiveSlotChanged: refreshHexInput()
-    Component.onCompleted: refreshHexInput()
+    onPickedHexChanged: hexInput.text = pickedHex.toUpperCase()
 
     parent: QQC2.Overlay.overlay
     modal: true
@@ -216,107 +125,76 @@ QQC2.Popup {
         radius: Kirigami.Units.cornerRadius
     }
 
-    component SlotButton: PC.ToolButton {
-        id: swatch
-        required property string slot
-        required property string symbol
-        required property string caption
-        Layout.fillWidth: true
-        objectName: "color-slot-" + slot
-        flat: true
-        enabled: picker.initialized
-        display: PC.AbstractButton.IconOnly
-        PC.ToolTip.text: text
-        PC.ToolTip.visible: hovered
-        onClicked: {
-            picker.activeSlot = slot;
-            picker.loadSlotIntoHandles(slot);
-        }
-        contentItem: ColumnLayout {
-            spacing: Kirigami.Units.smallSpacing
-            Rectangle {
-                Layout.alignment: Qt.AlignHCenter
-                implicitWidth: Kirigami.Units.iconSizes.medium
-                implicitHeight: implicitWidth
-                radius: width / 2
-                color: picker.slotColors[swatch.slot]
-                border.width: picker.activeSlot === swatch.slot ? 3 : 1
-                border.color: picker.activeSlot === swatch.slot ? Kirigami.Theme.highlightColor : Kirigami.Theme.disabledTextColor
-                Kirigami.Icon {
-                    anchors.centerIn: parent
-                    width: Kirigami.Units.iconSizes.small
-                    height: width
-                    source: swatch.symbol
-                    isMask: true
-                    color: parent.color.hslLightness > 0.55 || parent.color.g > 0.65 ? "black" : "white"
-                }
-            }
-            PC.Label {
-                Layout.fillWidth: true
-                Layout.alignment: Qt.AlignHCenter
-                text: swatch.caption
-                font: Kirigami.Theme.smallFont
-                horizontalAlignment: Text.AlignHCenter
-                wrapMode: Text.WordWrap
-            }
-        }
-    }
-
     contentItem: ColumnLayout {
         spacing: Kirigami.Units.mediumSpacing
 
         PC.Label {
-            Layout.alignment: Qt.AlignHCenter
-            text: picker.tr("Boom arm lighting", "Подсветка штанги")
+            objectName: "color-picker-title"
+            Layout.fillWidth: true
+            horizontalAlignment: Text.AlignHCenter
+            text: picker.sectionTitle
+            textFormat: Text.PlainText
+            wrapMode: Text.Wrap
             font.weight: Font.DemiBold
         }
 
-        RowLayout {
-            Layout.fillWidth: true
-            uniformCellSizes: true
-            spacing: Kirigami.Units.smallSpacing
-
-            SlotButton {
-                slot: "mic"
-                caption: picker.tr("Fixed", "Постоянный")
-                symbol: "color-picker"
-                text: picker.tr("Fixed boom arm color", "Постоянный цвет пантографа")
-            }
-            SlotButton {
-                slot: "unmuted"
-                caption: picker.tr("Mic on", "Микр. вкл.")
-                symbol: "microphone-sensitivity-high"
-                text: picker.tr("Color when microphone is on", "Цвет при включённом звуке микрофона")
-            }
-            SlotButton {
-                slot: "muted"
-                caption: picker.tr("Muted", "Микр. выкл.")
-                symbol: "microphone-sensitivity-muted"
-                text: picker.tr("Color when microphone is muted", "Цвет при выключенном звуке микрофона")
-            }
+        PC.BusyIndicator {
+            Layout.alignment: Qt.AlignHCenter
+            visible: picker.loading
+            running: visible
         }
 
         PC.Label {
             Layout.alignment: Qt.AlignHCenter
-            font: Kirigami.Theme.smallFont
-            text: picker.activeSlot === "mic" ? picker.tr("Independent of mute", "Не зависит от микрофона")
-                : picker.activeSlot === "unmuted" && picker.initialMode === "manual"
-                    ? picker.tr("Manual color", "Цвет вручную")
-                : picker.activeSlot === "muted" ? picker.tr("When muted", "Когда микрофон выключен")
-                : picker.tr("When unmuted", "Когда микрофон включён")
+            visible: !picker.loading && !picker.initialized
+            text: picker.tr("No controls available", "Нет доступных настроек")
         }
 
-        PC.Label {
+        GridLayout {
             Layout.fillWidth: true
-            Layout.maximumWidth: Kirigami.Units.gridUnit * 16
-            visible: picker.activeSlot !== "mic" && !(picker.activeSlot === "unmuted" && picker.initialMode === "manual")
-                && (picker.activeSlot === "muted") !== picker.microphoneMuted
-            text: picker.activeSlot === "muted"
-                ? picker.tr("This color appears when you mute the mic.", "Штанга загорится этим цветом, когда вы выключите микрофон.")
-                : picker.tr("This color appears when you unmute the mic.", "Штанга загорится этим цветом, когда вы включите микрофон.")
-            wrapMode: Text.WordWrap
-            horizontalAlignment: Text.AlignHCenter
-            font: Kirigami.Theme.smallFont
+            columns: Math.min(3, Math.max(1, picker.groups.length))
+            uniformCellWidths: true
+            columnSpacing: Kirigami.Units.smallSpacing
+            visible: picker.initialized
+
+            Repeater {
+                model: picker.groups
+                delegate: PC.ToolButton {
+                    id: swatch
+                    required property var modelData
+                    readonly property string prefix: modelData.rgb.prefix
+                    objectName: "color-group-" + prefix
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    flat: true
+                    text: modelData.title || ""
+                    Accessible.name: text
+                    checked: picker.activeGroup?.rgb.prefix === prefix
+                    onClicked: picker.selectedPrefix = prefix
+                    contentItem: ColumnLayout {
+                        spacing: Kirigami.Units.smallSpacing
+                        Rectangle {
+                            Layout.alignment: Qt.AlignHCenter
+                            implicitWidth: Kirigami.Units.iconSizes.medium
+                            implicitHeight: implicitWidth
+                            radius: width / 2
+                            color: RgbColor.toHex(picker.draftRgb(swatch.modelData))
+                            border.width: swatch.checked ? 3 : 1
+                            border.color: swatch.checked ? Kirigami.Theme.highlightColor : Kirigami.Theme.disabledTextColor
+                        }
+                        PC.Label {
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 0
+                            text: swatch.text
+                            textFormat: Text.PlainText
+                            visible: text.length > 0
+                            font: Kirigami.Theme.smallFont
+                            horizontalAlignment: Text.AlignHCenter
+                            wrapMode: Text.Wrap
+                        }
+                    }
+                }
+            }
         }
 
         // Saturation / Value square
@@ -326,7 +204,7 @@ QQC2.Popup {
             Layout.preferredWidth: Kirigami.Units.gridUnit * 14
             Layout.fillWidth: true
             Layout.preferredHeight: Kirigami.Units.gridUnit * 6
-            enabled: picker.initialized
+            visible: picker.initialized
 
             Rectangle {
                 anchors.fill: parent
@@ -369,7 +247,7 @@ QQC2.Popup {
         // Hue rainbow bar
         Item {
             id: hueBar
-            enabled: picker.initialized
+            visible: picker.initialized
             objectName: "color-picker-hue-bar"
             Layout.fillWidth: true
             Layout.preferredHeight: Kirigami.Units.gridUnit * 0.85
@@ -410,7 +288,7 @@ QQC2.Popup {
         }
 
         Repeater {
-            model: ["r", "g", "b"]
+            model: picker.initialized ? ["r", "g", "b"] : []
             delegate: RowLayout {
                 id: channelRow
                 required property string modelData
@@ -425,13 +303,12 @@ QQC2.Popup {
                     id: channelSlider
                     objectName: "color-channel-" + channelRow.modelData
                     Layout.fillWidth: true
-                    enabled: picker.initialized
                     Accessible.name: [picker.tr("Red", "Красный"), picker.tr("Green", "Зелёный"), picker.tr("Blue", "Синий")][channelRow.index]
                     from: 0
                     to: 255
                     stepSize: 1
                     snapMode: PC.Slider.SnapAlways
-                    value: picker.hexToRgbParts(picker.slotColors[picker.activeSlot])[channelRow.index]
+                    value: picker.activeRgb[channelRow.index] ?? from
                     onMoved: picker.setChannel(channelRow.index, value)
                 }
                 PC.Label {
@@ -453,7 +330,8 @@ QQC2.Popup {
                 Layout.preferredWidth: Kirigami.Units.gridUnit * 1.6
                 Layout.preferredHeight: Kirigami.Units.gridUnit * 1.6
                 radius: Kirigami.Units.cornerRadius
-                color: picker.pickedColor
+                visible: picker.initialized
+                color: picker.pickedHex || "transparent"
                 border.color: Kirigami.Theme.disabledTextColor
                 border.width: 1
             }
@@ -462,7 +340,7 @@ QQC2.Popup {
                 id: hexInput
                 objectName: "color-picker-hex-input"
                 Layout.preferredWidth: Kirigami.Units.gridUnit * 6
-                enabled: picker.initialized
+                visible: picker.initialized
                 horizontalAlignment: TextInput.AlignHCenter
                 font.family: "monospace"
                 maximumLength: 7
@@ -476,14 +354,8 @@ QQC2.Popup {
                     border.color: hexInput.activeFocus ? Kirigami.Theme.highlightColor : Kirigami.Theme.disabledTextColor
                     radius: Kirigami.Units.cornerRadius
                 }
-                onAccepted: {
-                    picker.applyHexText(text);
-                    picker.refreshHexInput();
-                }
-                onEditingFinished: {
-                    picker.applyHexText(text);
-                    picker.refreshHexInput();
-                }
+                onAccepted: picker.acceptHex()
+                onEditingFinished: picker.acceptHex()
             }
 
             Item { Layout.fillWidth: true }
@@ -501,8 +373,7 @@ QQC2.Popup {
 
             PC.ToolButton {
                 objectName: "color-picker-apply"
-                enabled: picker.initialized && picker.sectionSnapshot?.deviceId === picker.deviceId
-                    && picker.sectionSnapshot?.sectionId === picker.sectionId
+                enabled: picker.initialized
                 flat: true
                 icon.name: "dialog-ok-apply"
                 display: PC.AbstractButton.TextOnly

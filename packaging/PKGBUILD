@@ -1,8 +1,8 @@
 # Maintainer: open-audioctl contributors
 
 pkgname=open-audioctl-plasma
-pkgver=1.2.9
-pkgrel=2
+pkgver=1.3.0
+pkgrel=1
 pkgdesc='Vendor-agnostic KDE Plasma 6 audio volume, mixer, and open-audioctl device widget'
 arch=('any')
 url='https://github.com/open-audioctl/ui-plasma'

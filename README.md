@@ -20,7 +20,8 @@
 - Switch audio devices, adjust output and microphone volume, and mix individual playback and recording streams. The mixer works without the daemon.
 - See battery levels, charging status, device artwork, and notices for supported devices.
 - Adjust features such as noise control and equalizer presets. Check for firmware updates and follow installation progress on supported devices.
-- For devices that expose RGB color controls, edit boom-arm lighting in a popup color picker with fixed/mic-on/muted drafts, RGB sliders, direct hex entry, and driver-localized labels; select **Edit color** in the lighting section or choose **Custom** in a color preset to open it.
+- Open the color wheel on a device card, select **Edit color** in a section, or choose **Custom** in a color preset. Edit any active group with HSV, RGB sliders, or hex input. **Apply** sends only the changed channels across all drafts. **Cancel** discards every draft.
+- A microphone can share a card with a linked audio interface. Use the subtitle to open its color section and the driver's quick toggle to switch the light on or off.
 
 ## Installation
 

@@ -14,7 +14,7 @@ ColumnLayout {
     property string artworkSource: ""
     property bool showArtwork: true
     property bool showInlineControls: true
-    property var pairedBoom: null
+    property var companion: null
     property bool showUpdateBanner: true
     property bool suppressDriverNotice: false
     readonly property alias heading: deviceNameLabel
@@ -23,8 +23,7 @@ ColumnLayout {
     property ShellTranslations translations: null
 
     signal sectionRequested(string sectionId, bool fromHub)
-    signal colorWheelRequested(string sectionId)
-    signal lightToggleRequested(bool currentOn)
+    signal colorWheelRequested(var section)
     signal settingsHubRequested()
     signal deviceSwitchRequested(string deviceId)
     signal controlChangeRequested(string controlId, var value, var confirmPrompt, bool expectsReconnect)
@@ -46,19 +45,17 @@ ColumnLayout {
     readonly property bool showMetricsRow: metrics.length > 0 && !singleInlineBattery && !inlineLevel
     readonly property var sections: ListUtil.toList(snapshot ? snapshot.sections : null)
     readonly property bool hasSections: sections.length > 0
-    readonly property bool hasSectionBadge: sections.some(function (s) {
-        return Boolean(s && s.badge === true && s.id !== "boom-link");
-    })
+    readonly property bool hasSectionBadge: sections.some(s => s.badge === true)
     readonly property bool isMicrophone: String(descriptor ? descriptor.kind || "" : "") === "microphone"
-    readonly property var lightingDevice: pairedBoom || (!isMicrophone ? snapshot : null)
-    readonly property var lightingSection: ListUtil.toList(lightingDevice?.sections).find(s => s.id === "boom-link") || null
-    readonly property bool boomLightOn: lightingSection?.badge === true
-    readonly property string shortcutId: pairedBoom ? "boom-link" : String(snapshot?.subtitleSectionId || "")
+    readonly property string shortcutId: String(snapshot?.subtitleSectionId || "")
+    readonly property var lightingSection: sections.find(s => s.icon === "color-picker" && s.id === shortcutId)
+        || companion?.sections.find(s => s.id === shortcutId && s.icon === "color-picker")
+        || sections.find(s => s.icon === "color-picker") || null
     readonly property string subtitle: {
-        if (!pairedBoom) {
-            return isMicrophone && shortcutId === "boom-link" ? "" : String(snapshot?.subtitle || "");
+        if (!companion) {
+            return String(snapshot?.subtitle || "");
         }
-        const name = String(pairedBoom.device.displayName);
+        const name = String(companion.device.displayName);
         const prefix = String(descriptor?.vendor || "").toLowerCase() + " ";
         return prefix.length > 1 && name.toLowerCase().startsWith(prefix)
             && String(descriptor.displayName).toLowerCase().startsWith(prefix) ? name.slice(prefix.length) : name;
@@ -174,8 +171,8 @@ ColumnLayout {
                 flat: true
                 text: overview.subtitle
                 Accessible.name: deviceNameLabel.text + ", " + text
-                PC.ToolTip.text: overview.lightingSection && overview.shortcutId === "boom-link"
-                    ? overview.lightingDevice.device.displayName + " · " + overview.lightingSection.title
+                PC.ToolTip.text: overview.lightingSection?.id === overview.shortcutId
+                    ? (overview.companion || overview.snapshot).device.displayName + " · " + overview.lightingSection.title
                     : text
                 PC.ToolTip.visible: hovered
                 onClicked: overview.sectionRequested(overview.shortcutId, false)
@@ -321,9 +318,9 @@ ColumnLayout {
             display: PC.AbstractButton.IconOnly
             text: String(overview.lightingSection?.title || "")
             Accessible.name: text
-            PC.ToolTip.text: overview.tr("Boom arm lighting", "Подсветка штанги")
+            PC.ToolTip.text: text
             PC.ToolTip.visible: hovered
-            onClicked: overview.colorWheelRequested(overview.lightingSection.id)
+            onClicked: overview.colorWheelRequested(overview.lightingSection)
 
             contentItem: Item {
                 implicitWidth: Kirigami.Units.iconSizes.smallMedium
@@ -337,24 +334,6 @@ ColumnLayout {
                     smooth: true
                 }
             }
-        }
-
-        PC.ToolButton {
-            id: cardLightToggleButton
-            objectName: "card-light-toggle-button"
-            visible: overview.lightingSection !== null
-            flat: true
-            icon.name: overview.boomLightOn ? "brightness-high" : "brightness-low"
-            display: PC.AbstractButton.IconOnly
-            opacity: overview.boomLightOn ? 1.0 : 0.55
-            text: overview.boomLightOn
-                ? overview.tr("Turn boom arm light off", "Выключить подсветку пантографа")
-                : overview.tr("Turn boom arm light on", "Включить подсветку пантографа")
-            Accessible.name: text
-            PC.ToolTip.text: text
-            PC.ToolTip.visible: hovered
-            PC.ToolTip.delay: Kirigami.Units.toolTipDelay
-            onClicked: overview.lightToggleRequested(overview.boomLightOn)
         }
 
         // Settings hub gear button (hidden when device declares no sections)

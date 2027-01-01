@@ -749,41 +749,52 @@ TestCase {
         compare(findChild(inCard, "device-name").text, "Studio Condenser X2");
     }
 
-    function test_mic_and_boom_share_row_and_color_wheel_opens_picker() {
-        const boomSnap = {
-            schemaVersion: "1.0",
-            locale: "en",
-            device: {
-                id: "boom-arm-1",
-                driverId: "fifine",
-                kind: "audio_interface",
-                vendor: "FIFINE",
-                model: "bm66pro",
-                displayName: "FIFINE BM66PRO",
-                visual: { themeIcon: "color-picker" }
-            },
-            connected: true,
-            writable: true,
-            outputNames: [],
-            subtitle: "Boom arm: Mute sync",
-            subtitleSectionId: "boom-link",
-            metrics: [],
-            quickControls: [],
-            sections: [
-                { id: "boom-link", title: "Lighting", subtitle: "Color sync and effects", icon: "color-picker", badge: true }
-            ]
+    function colorSection() {
+        return {id: "studio.illumination", title: "Свет в студии", icon: "color-picker"};
+    }
+
+    function colorMicrophone() {
+        const mic = makeMicrophoneSnapshot();
+        mic.device.vendor = "Broadcast";
+        mic.subtitleSectionId = colorSection().id;
+        mic.sections.push(colorSection());
+        mic.quickControls = [{id: "desk_power", kind: "toggle", label: "Включить свет", value: true, writable: true}];
+        return mic;
+    }
+
+    function colorAccessory() {
+        return {
+            device: {id: "panel", driverId: "example", kind: "audio_interface", displayName: "Broadcast Panel"},
+            connected: true, sections: [colorSection()]
         };
-        // Discovery order must not turn a lighting accessory into an output card.
-        const micSnap = makeMicrophoneSnapshot();
-        micSnap.device.vendor = "fifine";
-        micSnap.device.displayName = "FIFINE AM8";
-        micSnap.subtitle = "Boom arm: Mute sync";
-        micSnap.subtitleSectionId = "boom-link";
-        micSnap.sections = [
-            { id: "mic", title: "Microphone", subtitle: "Gain", icon: "audio-input-microphone", badge: false },
-            { id: "boom-link", title: "Boom arm lighting", subtitle: "Color sync", icon: "color-picker", badge: true }
-        ];
-        popup.overviews = [boomSnap, makeHeadsetSnapshot(), micSnap];
+    }
+
+    function colorGroup(id, prefix, title) {
+        return {id, title, controls: [
+            {id: prefix + "_preset", kind: "choice", label: "Palette", value: "sky", writable: true,
+                presentation: "segmented", options: [{value: "sky", label: "Sky"}, {value: "custom", label: "Custom"}]},
+            ...["b", "r", "g"].map((c, i) => ({id: prefix + "_" + c, kind: "range", value: [12, 10, 11][i],
+                label: c, writable: true, min: 0, max: 255, step: 1}))
+        ]};
+    }
+
+    function colorSnapshot() {
+        return {deviceId: "dev-mic-1", sectionId: colorSection().id, groups: [
+            colorGroup("area-1", "desk_left", "Левая сторона"),
+            colorGroup("area-2", "rim", "Контур"),
+            {id: "intensity", title: "Brightness", controls: colorMicrophone().quickControls}
+        ]};
+    }
+
+    function openLighting(snapshot) {
+        popup.overviews = [colorMicrophone()];
+        popup.openSectionFor("dev-mic-1", colorSection().id, true);
+        popup.sectionSnapshot = snapshot || colorSnapshot();
+        waitForRendering(popup);
+    }
+
+    function test_companion_and_color_shortcut_use_driver_metadata() {
+        popup.overviews = [colorAccessory(), makeHeadsetSnapshot(), colorMicrophone()];
         waitForRendering(popup);
 
         const micCard = findChild(popup, "input-device-card");
@@ -796,7 +807,7 @@ TestCase {
             compare(micItem.mapToItem(popup, 0, 0).x, headsetItem.mapToItem(popup, 0, 0).x);
         }
         compare(findChild(micCard, "device-artwork-frame").width, findChild(outCard, "device-artwork-frame").width);
-        compare(findChild(micCard, "subtitle-shortcut").text, "BM66PRO");
+        compare(findChild(micCard, "subtitle-shortcut").text, "Panel");
         for (const card of [outCard, micCard]) {
             const shortcut = findChild(card, "subtitle-shortcut");
             const content = shortcut.contentItem;
@@ -810,201 +821,197 @@ TestCase {
         verify(findChild(micCard, "inline-level-value").visible);
         compare(findChild(micCard, "inline-level-value").text, "18 дБ");
         verify(!findChild(micCard, "metrics-row").visible);
-        compare(findChild(popup, "device-card-boom-arm-1"), null);
+        compare(findChild(popup, "device-card-panel"), null);
         verify(!findChild(micCard, "hub-section-badge").visible);
-        const razerWheel = findChild(outCard, "card-color-wheel-button");
-        verify(!razerWheel || !razerWheel.visible);
-
-        const boomLightBtn = findChild(micCard, "card-light-toggle-button");
-        verify(boomLightBtn && boomLightBtn.visible);
-        controlSpy.clear();
-        mouseClick(boomLightBtn);
-        compare(controlSpy.count, 1);
-        compare(controlSpy.signalArguments[0][0], "boom-arm-1");
-        compare(controlSpy.signalArguments[0][1], "light_on");
-        compare(controlSpy.signalArguments[0][2], false);
-
-        const micWheel = findChild(micCard, "card-color-wheel-button");
-        verify(micWheel && micWheel.visible);
-        compare(micWheel.display, 0); // AbstractButton.IconOnly — no text label drawn
-
-        sectionSpy.clear();
-        controlSpy.clear();
-        mouseClick(micWheel);
+        verify(!findChild(outCard, "card-color-wheel-button").visible);
+        const wheel = findChild(micCard, "card-color-wheel-button");
+        verify(wheel.visible);
+        compare(wheel.text, colorSection().title);
+        mouseClick(wheel);
         compare(popup.section, null);
         verify(!popup.settingsHubOpen);
-        compare(sectionSpy.count, 1);
-        compare(sectionSpy.signalArguments[0][0], "dev-mic-1");
-        compare(sectionSpy.signalArguments[0][1], "boom-link");
-
+        compare(sectionSpy.signalArguments.map(args => Array.from(args)), [["dev-mic-1", colorSection().id]]);
         const picker = findChild(popup, "card-color-picker");
-        verify(picker !== null);
-        tryVerify(function () { return picker.opened; });
-
-        // The first section reply can arrive after the popup has finished opening.
-        verify(!findChild(picker, "color-picker-apply").enabled);
-        popup.sectionSnapshot = {
-            deviceId: "dev-mic-1", sectionId: "boom-link",
-            groups: [{ controls: [
-                { id: "link_mode", value: "mic_color" },
-                { id: "mic_r", value: 255 }, { id: "mic_g", value: 128 }, { id: "mic_b", value: 0 }
-            ] }]
-        };
-        tryCompare(picker, "activeSlot", "mic");
-        compare(picker.pickedHex, "#ff8000");
-
-        // Applying a mute color must also leave fixed-color mode.
-        mouseClick(findChild(picker, "color-slot-muted"));
-        compare(picker.activeSlot, "muted");
-        picker.setHue(0.5);
-        picker.setSv(1.0, 1.0);
-        controlSpy.clear();
-        mouseClick(findChild(picker, "color-picker-apply"));
-        tryVerify(function () { return !picker.opened; });
-        compare(controlSpy.count, 4);
-        compare(controlSpy.signalArguments[3][1], "link_mode");
-        compare(controlSpy.signalArguments[3][2], "mute_sync");
-        compare(controlSpy.signalArguments[0][0], "dev-mic-1");
-        compare(controlSpy.signalArguments[0][1], "muted_r");
-        compare(controlSpy.signalArguments[0][2], 0);
-        compare(controlSpy.signalArguments[1][1], "muted_g");
-        compare(controlSpy.signalArguments[1][2], 255);
-        compare(controlSpy.signalArguments[2][1], "muted_b");
-        compare(controlSpy.signalArguments[2][2], 255);
-        compare(sectionSpy.signalArguments[sectionSpy.count - 1][1], "");
-
-        popup.sectionSnapshot = null;
-        mouseClick(micWheel);
         tryVerify(() => picker.opened);
-        popup.sectionSnapshot = {
-            deviceId: "dev-mic-1", sectionId: "boom-link",
-            groups: [{ controls: [
-                { id: "link_mode", value: "mute_sync" }, { id: "effect", value: "flow" },
-                { id: "light_on", value: false }, { id: "mic_r", value: 1 },
-                { id: "mic_g", value: 2 }, { id: "mic_b", value: 3 }
-            ] }]
-        };
-        tryCompare(picker, "initialized", true);
-        mouseClick(findChild(picker, "color-slot-mic"));
-        compare(picker.pickedHex, "#010203");
-        controlSpy.clear();
-        mouseClick(findChild(picker, "color-picker-apply"));
+        const apply = findChild(picker, "color-picker-apply");
+        verify(!apply.enabled);
+        popup.sectionSnapshot = Object.assign(colorSnapshot(), {deviceId: "panel"});
+        verify(!apply.enabled);
+        popup.sectionSnapshot = colorSnapshot();
+        tryVerify(() => apply.enabled);
+        waitForRendering(picker.contentItem);
+        compare(findChild(picker, "color-picker-title").text, colorSection().title);
+        compare(findChild(picker.contentItem, "color-group-desk_left").text, "Левая сторона");
+        compare(picker.pickedHex, "#0a0b0c");
+        const hue = findChild(picker, "color-picker-hue-mouse");
+        const sv = findChild(picker, "color-picker-sv-mouse");
+        mouseClick(hue, 1, hue.height / 2);
+        mouseClick(sv, sv.width - 1, 1);
+        const preview = findChild(picker, "color-picker-preview").color;
+        verify(preview.r > 0.95 && preview.g < 0.05 && preview.b < 0.05);
+        const rgb = [preview.r, preview.g, preview.b].map(channel => Math.round(channel * 255));
+        compare(controlSpy.count, 0);
+        mouseClick(apply);
         tryVerify(() => !picker.opened);
-        compare(controlSpy.signalArguments.map(args => [args[1], args[2]]),
-            [["link_mode", "mic_color"]]);
-
+        compare(controlSpy.signalArguments.map(args => [args[0], args[1], args[2]]), [
+            ["dev-mic-1", "desk_left_r", rgb[0]],
+            ["dev-mic-1", "desk_left_g", rgb[1]],
+            ["dev-mic-1", "desk_left_b", rgb[2]]
+        ]);
         mouseClick(findChild(micCard, "subtitle-shortcut"));
-        tryCompare(popup, "activeDeviceId", "dev-mic-1");
-        compare(popup.section.id, "boom-link");
-        popup.navigateBack();
-        popup.overviews = [makeHeadsetSnapshot(), micSnap];
-        waitForRendering(popup);
-        verify(!boomLightBtn.visible && !micWheel.visible);
-        verify(!findChild(micCard, "subtitle-shortcut").visible);
-        verify(findChild(micCard, "inline-level-value").visible);
-
-        // Without an output or a microphone-specific lighting section the arm owns the shortcut.
-        popup.overviews = [boomSnap, makeMicrophoneSnapshot()];
-        waitForRendering(popup);
-        compare(findChild(outCard, "device-name").text, "Broadcast USB Mic M1");
-        verify(findChild(outCard, "card-light-toggle-button").visible);
-        compare(findChild(outCard, "subtitle-shortcut").text, "FIFINE BM66PRO");
-        mouseClick(findChild(outCard, "subtitle-shortcut"));
-        tryCompare(popup, "activeDeviceId", "boom-arm-1");
-        compare(popup.section.id, "boom-link");
+        compare(popup.section.id, colorSection().id);
+        compare(popup.activeDeviceId, "dev-mic-1");
     }
 
-    function lightingSnapshot(mode) {
-        const groups = [
-            { id: "link-mode", title: "Driver mode", controls: [
-                { id: "link_mode", kind: "choice", value: mode, writable: true,
-                  hint: "driver mode hint",
-                  options: [
-                      {value: "manual", label: "Driver custom", hint: "driver custom hint"},
-                      {value: "mute_sync", label: "Driver sync", hint: "driver sync hint"},
-                      {value: "mic_color", label: "Driver fixed", hint: "driver fixed hint"}
-                  ] },
-                { id: "light_on", kind: "toggle", value: true, writable: true },
-                { id: "effect", kind: "choice", value: "static", writable: true }
-            ] },
-            { id: "link-mute-sync", title: "Driver mute sync", controls: [] }
-        ];
-        for (const prefix of ["unmuted", "muted", "mic"]) {
-            groups.push({ id: "link-" + prefix, title: "Driver " + prefix, controls: [
-                { id: prefix + "_preset", kind: "choice", value: "custom", writable: true,
-                  hint: "driver preset hint" },
-                ...["r", "g", "b"].map((c, i) => ({ id: prefix + "_" + c, kind: "range", value: 10 + i,
-                    writable: true, min: 0, max: 255, step: 1 }))
-            ] });
+    function test_companion_requires_matching_driver_section_icon_and_connection() {
+        const mic = colorMicrophone();
+        mic.sections = [];
+        const accessory = colorAccessory();
+        for (const mismatch of [{device: Object.assign({}, accessory.device, {driverId: "other"})},
+                                {sections: [Object.assign(colorSection(), {icon: "audio-card"})]},
+                                {sections: [Object.assign(colorSection(), {id: "other"})]},
+                                {connected: false}]) {
+            popup.overviews = [mic, Object.assign({}, accessory, mismatch)];
+            waitForRendering(popup);
+            verify(findChild(popup, "device-card-panel").visible);
+            verify(!findChild(findChild(popup, "output-device-card"), "card-color-wheel-button").visible);
         }
-        groups.push({ id: "link-effect", title: "Driver effect", controls: [] });
-        return {deviceId: "dev-mic-1", sectionId: "boom-link", groups: groups};
-    }
-
-    function openLighting(mode) {
-        const mic = makeMicrophoneSnapshot();
-        mic.sections = [{id: "boom-link", title: "Boom arm lighting"}];
-        popup.overviews = [mic];
-        popup.openSectionFor("dev-mic-1", "boom-link", true);
-        popup.sectionSnapshot = lightingSnapshot(mode);
+        popup.overviews = [accessory, makeMicrophoneSnapshot()];
         waitForRendering(popup);
+        verify(findChild(popup, "device-card-panel").visible);
+        popup.overviews = [accessory, mic];
+        waitForRendering(popup);
+        compare(findChild(popup, "device-card-panel"), null);
+        const card = findChild(popup, "output-device-card");
+        verify(findChild(card, "card-color-wheel-button").visible);
+        mouseClick(findChild(card, "subtitle-shortcut"));
+        compare(popup.activeDeviceId, "panel");
+        compare(popup.section.id, colorSection().id);
     }
 
-    function test_lighting_first_edit_survives_refresh_and_keeps_manual_mode() {
-        openLighting("manual");
-        const button = findChild(popup, "edit-color-unmuted");
+    function test_standalone_color_shortcut_ignores_unrelated_subtitle() {
+        const headset = makeHeadsetSnapshot();
+        headset.sections.push(colorSection());
+        popup.overviews = [headset];
+        waitForRendering(popup);
+        const card = findChild(popup, "output-device-card");
+        const wheel = findChild(card, "card-color-wheel-button");
+        verify(wheel.visible);
+        mouseClick(wheel);
+        compare(sectionSpy.signalArguments.map(args => Array.from(args)), [[headset.device.id, colorSection().id]]);
+        const picker = findChild(popup, "card-color-picker");
+        tryVerify(() => picker.opened);
+        const snapshot = {deviceId: headset.device.id, sectionId: colorSection().id, groups: []};
+        popup.sectionSnapshot = snapshot;
+        verify(!findChild(picker, "color-picker-apply").enabled);
+        verify(!findChild(picker, "color-picker-preview").visible);
+        const group = colorGroup("halo", "outer_ring", "Halo");
+        group.controls.find(c => c.id === "outer_ring_b").value = 0;
+        popup.sectionSnapshot = Object.assign({}, snapshot, {groups: [group]});
+        tryCompare(picker, "pickedHex", "#0a0b00");
+        waitForRendering(picker.contentItem);
+        mouseClick(findChild(picker, "color-picker-cancel"));
+        tryVerify(() => !picker.opened);
+        compare(controlSpy.count, 0);
+        mouseClick(findChild(card, "subtitle-shortcut"));
+        compare(popup.section.id, headset.subtitleSectionId);
+    }
+
+    function test_lighting_power_is_a_generic_quick_toggle() {
+        const mic = colorMicrophone();
+        popup.overviews = [mic, colorAccessory()];
+        waitForRendering(popup);
+        const card = findChild(popup, "output-device-card");
+        const control = findChild(card, "control-desk_power");
+        compare(findChild(control, "controlTitleLabel").text, "Включить свет");
+        const toggle = findChild(control, "toggleControl");
+        verify(toggle.visible && toggle.checked);
+        mouseClick(toggle);
+        compare(controlSpy.signalArguments.map(args => Array.from(args)), [["dev-mic-1", "desk_power", false, false, false]]);
+        compare(sectionSpy.count, 0);
+        popup.showInlineNoiseSettings = false;
+        verify(!findChild(card, "quick-controls").visible);
+    }
+
+    function test_color_section_keeps_driver_order_labels_and_ordinary_presets() {
+        const snapshot = colorSnapshot();
+        snapshot.groups[0].title = "";
+        snapshot.groups[0].controls[0].value = "custom";
+        openLighting(snapshot);
+        const first = findChild(popup, "control-group-area-1");
+        const second = findChild(popup, "control-group-area-2");
+        verify(first.y < second.y && second.y < findChild(popup, "control-group-intensity").y);
+        verify(findChild(first, "edit-color-desk_left").visible);
+        const preset = findChild(first, "control-desk_left_preset");
+        compare(findChild(preset, "choiceSegmentLabel_sky").text, "Sky");
+        mouseClick(findChild(preset, "choiceSegment_sky"));
+        compare(controlSpy.signalArguments.map(args => Array.from(args)),
+            [["dev-mic-1", "desk_left_preset", "sky", false, false]]);
+        verify(!findChild(popup, "card-color-picker").visible);
+    }
+
+    function test_color_preview_and_rgb_edit_survive_refresh() {
+        openLighting();
+        const button = findChild(popup, "edit-color-desk_left");
         verify(button && button.visible);
-        verify(!findChild(popup, "control-muted_r"));
-        verify(!findChild(popup, "control-mic_r"));
+        compare(findChild(button, "color-preview-hex").text, "#0A0B0C");
+        verify(!findChild(popup, "control-desk_left_r"));
+        verify(findChild(popup, "control-desk_left_preset").visible);
+        verify(findChild(findChild(popup, "section-view"), "control-desk_power").visible);
         mouseClick(button);
         const picker = findChild(popup, "card-color-picker");
-        tryVerify(() => picker.opened && picker.initialized);
+        tryVerify(() => picker.opened);
         compare(picker.pickedHex, "#0a0b0c");
+        waitForRendering(picker.contentItem);
         const red = findChild(picker.contentItem, "color-channel-r");
-        verify(red && red.visible);
         mousePress(red, red.width / 2, red.height / 2);
-        popup.sectionSnapshot = lightingSnapshot("manual");
+        popup.sectionSnapshot = colorSnapshot();
         mouseMove(red, red.width - 1, red.height / 2);
         mouseRelease(red, red.width - 1, red.height / 2);
         compare(picker.pickedHex, "#ff0b0c");
         compare(controlSpy.count, 0);
         mouseClick(findChild(picker, "color-picker-apply"));
         tryVerify(() => !picker.opened);
-        compare(controlSpy.signalArguments.map(args => [args[0], args[1], args[2]]),
-            [["dev-mic-1", "unmuted_r", 255]]);
-        compare(popup.section.id, "boom-link");
+        compare(controlSpy.signalArguments.map(args => Array.from(args)), [["dev-mic-1", "desk_left_r", 255, false, false]]);
+        compare(popup.section.id, colorSection().id);
     }
 
-    function test_lighting_fixed_and_mute_drafts_commit_together() {
-        openLighting("mic_color");
-        const button = findChild(popup, "edit-color-mic");
-        verify(button && button.visible);
-        mouseClick(button);
+    function test_custom_preset_edits_only_changed_channels_across_groups() {
+        openLighting();
+        const preset = findChild(popup, "control-rim_preset");
+        mouseClick(findChild(preset, "choiceSegment_custom"));
         const picker = findChild(popup, "card-color-picker");
-        tryVerify(() => picker.opened && picker.initialized);
-        compare(picker.activeSlot, "mic");
-        picker.setHue(0);
-        picker.setSv(1, 1);
-        mouseClick(findChild(picker, "color-slot-muted"));
-        picker.setHue(0.5);
-        picker.setSv(1, 1);
+        tryVerify(() => picker.opened);
+        waitForRendering(picker.contentItem);
+        verify(findChild(picker.contentItem, "color-group-rim").checked);
+        const hex = findChild(picker, "color-picker-hex-input");
+        compare(hex.text, "#0A0B0C");
+        hex.text = "12ab0c";
+        hex.accepted();
+        compare(hex.text, "#12AB0C");
+        hex.text = "oops";
+        hex.accepted();
+        compare(hex.text, "#12AB0C");
+        mouseClick(findChild(picker.contentItem, "color-group-desk_left"));
+        compare(hex.text, "#0A0B0C");
+        hex.text = "#0A0B34";
+        hex.accepted();
+        mouseClick(findChild(picker.contentItem, "color-group-rim"));
+        compare(hex.text, "#12AB0C");
+        compare(controlSpy.count, 0);
         mouseClick(findChild(picker, "color-picker-apply"));
         tryVerify(() => !picker.opened);
         compare(controlSpy.signalArguments.map(args => [args[1], args[2]]), [
-            ["mic_r", 255], ["mic_g", 0], ["mic_b", 0],
-            ["muted_r", 0], ["muted_g", 255], ["muted_b", 255], ["link_mode", "mute_sync"]
+            ["desk_left_b", 52], ["rim_r", 18], ["rim_g", 171]
         ]);
     }
 
-    function test_lighting_cancel_discards_all_channels() {
-        openLighting("mute_sync");
-        const button = findChild(popup, "edit-color-unmuted");
-        verify(button && button.visible);
-        verify(findChild(popup, "edit-color-muted").visible);
-        verify(!findChild(popup, "edit-color-mic"));
+    function test_color_cancel_discards_all_channels() {
+        openLighting();
+        const button = findChild(popup, "edit-color-desk_left");
         mouseClick(button);
         const picker = findChild(popup, "card-color-picker");
-        tryVerify(() => picker.opened && picker.initialized);
+        tryVerify(() => picker.opened);
         for (const key of ["r", "g", "b"]) {
             const channel = findChild(picker.contentItem, "color-channel-" + key);
             channel.forceActiveFocus();
@@ -1015,70 +1022,61 @@ TestCase {
         tryVerify(() => !picker.opened);
         compare(controlSpy.count, 0);
         mouseClick(button);
-        tryVerify(() => picker.opened && picker.initialized);
+        tryVerify(() => picker.opened);
         compare(picker.pickedHex, "#0a0b0c");
-        mouseClick(findChild(picker, "color-picker-cancel"));
-        tryVerify(() => !picker.opened);
-    }
-
-    function test_apply_restores_selected_mode_after_editing_another_slot() {
-        openLighting("mute_sync");
-        mouseClick(findChild(popup, "edit-color-unmuted"));
-        const picker = findChild(popup, "card-color-picker");
-        tryVerify(() => picker.opened && picker.initialized);
-        mouseClick(findChild(picker, "color-slot-mic"));
-        picker.setChannel(0, 100);
-        mouseClick(findChild(picker, "color-slot-unmuted"));
         mouseClick(findChild(picker, "color-picker-apply"));
         tryVerify(() => !picker.opened);
-        compare(controlSpy.signalArguments.map(args => [args[1], args[2]]),
-            [["mic_r", 100], ["link_mode", "mute_sync"]]);
+        compare(controlSpy.count, 0);
     }
 
-    function test_lighting_keeps_driver_labels_and_group_order() {
-        openLighting("mute_sync");
-        const section = findChild(popup, "section-view");
-        verify(section !== null);
-        compare(section.groups.map(group => group.id),
-            ["link-mode", "link-mute-sync", "link-unmuted", "link-muted", "link-effect"]);
-        const mode = section.groups[0].controls.find(control => control.id === "link_mode");
-        compare(mode.hint, "driver mode hint");
-        compare(mode.options.find(option => option.value === "mic_color").label, "Driver fixed");
-        compare(mode.options.find(option => option.value === "manual").label, "Driver custom");
-        compare(section.groups.find(group => group.id === "link-unmuted").title, "Driver unmuted");
-    }
-
-    function test_lighting_hex_entry_updates_active_slot() {
-        openLighting("mic_color");
-        mouseClick(findChild(popup, "edit-color-mic"));
+    function test_color_refresh_excludes_inactive_group_and_preserves_remote_changes() {
+        openLighting();
+        mouseClick(findChild(popup, "edit-color-desk_left"));
         const picker = findChild(popup, "card-color-picker");
-        tryVerify(() => picker.opened && picker.initialized);
-        const hex = findChild(picker.contentItem, "color-picker-hex-input");
-        verify(hex !== null);
-        compare(hex.text, "#0A0B0C");
-        hex.text = "#12AB34";
+        tryVerify(() => picker.opened);
+        waitForRendering(picker.contentItem);
+        const hex = findChild(picker, "color-picker-hex-input");
+        hex.text = "#FF0B0C";
         hex.accepted();
-        compare(picker.slotColors.mic, "#12ab34");
-        compare(picker.pickedHex, "#12ab34");
-        compare(hex.text, "#12AB34");
-        hex.text = "not-a-color";
+        mouseClick(findChild(picker.contentItem, "color-group-rim"));
+        hex.text = "#0AEE0C";
         hex.accepted();
-        compare(picker.slotColors.mic, "#12ab34");
-        compare(hex.text, "#12AB34");
-        controlSpy.clear();
+        const snapshot = colorSnapshot();
+        snapshot.groups.shift();
+        snapshot.groups[0].controls.find(c => c.id === "rim_b").value = 1;
+        popup.sectionSnapshot = snapshot;
+        tryCompare(hex, "text", "#0AEE01");
         mouseClick(findChild(picker, "color-picker-apply"));
         tryVerify(() => !picker.opened);
-        compare(controlSpy.signalArguments.map(args => [args[1], args[2]]),
-            [["mic_r", 18], ["mic_g", 171], ["mic_b", 52]]);
+        compare(controlSpy.signalArguments.map(args => Array.from(args)), [["dev-mic-1", "rim_g", 238, false, false]]);
     }
 
-    function test_mic_without_boom_renders_full_width_alone() {
+    function test_ineligible_color_ranges_keep_individual_controls() {
+        const snapshot = colorSnapshot();
+        snapshot.groups = [{writable: false}, {confirm: {text: "Proceed?"}}, {expectsReconnect: true},
+            {min: 1}, {max: 100}, {step: 2}, {id: "other_r"}, {kind: "text"}].map((change, i) => {
+                const group = colorGroup("bad" + i, "candidate" + i, "Group " + i);
+                Object.assign(group.controls[2], change);
+                return group;
+            });
+        const ambiguous = colorGroup("ambiguous", "front", "Front and back");
+        ambiguous.controls.push(...colorGroup("unused", "back", "").controls);
+        snapshot.groups.push(ambiguous);
+        openLighting(snapshot);
+        for (const group of snapshot.groups) {
+            const prefix = group.controls[1].id.slice(0, -2);
+            verify(findChild(popup, "control-" + prefix + "_g").visible);
+            verify(!findChild(popup, "edit-color-" + prefix));
+        }
+        verify(findChild(popup, "control-back_b").visible);
+    }
+
+    function test_mic_without_companion_renders_full_width_alone() {
         const micSnap = makeMicrophoneSnapshot();
         popup.overviews = [makeHeadsetSnapshot(), micSnap];
         waitForRendering(popup);
         const micCard = findChild(popup, "input-device-card");
         verify(micCard && micCard.visible);
-        verify(!findChild(micCard, "card-light-toggle-button").visible);
         verify(!findChild(micCard, "card-color-wheel-button").visible);
         compare(findChild(micCard, "subtitle-plain").text, micSnap.subtitle);
         compare(micCard.width, findChild(popup, "output-device-card").width);

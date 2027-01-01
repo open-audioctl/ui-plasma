@@ -6,6 +6,7 @@ import org.kde.kirigami as Kirigami
 import org.kde.plasma.components as PC
 import org.kde.plasma.extras as PlasmaExtras
 import "ListUtil.js" as ListUtil
+import "RgbColor.js" as RgbColor
 
 PlasmaExtras.Representation {
     id: page
@@ -83,7 +84,7 @@ PlasmaExtras.Representation {
             return;
         }
         const id = target.device.id;
-        const cardId = id === pairedBoomSnapshot?.device.id ? pairedMicrophone.device.id : id;
+        const cardId = companions.find(pair => pair.accessory.device.id === id)?.microphone.device.id || id;
         const card = outputDeviceCard.deviceId === cardId ? outputDeviceCard
             : inputDeviceCard.deviceId === cardId ? inputDeviceCard
             : extraCards.itemAt(unpairedHardware.findIndex(s => s.device.id === cardId)) as DeviceOverview;
@@ -243,20 +244,22 @@ PlasmaExtras.Representation {
     // A package can unlock several devices, including ones without a Pulse node.
     readonly property var additionalHardware: ListUtil.toList(overviews).filter(s => ListUtil.isHardwareDriver(s)
         && s.device.id !== primaryOutputSnapshot?.device.id && s.device.id !== independentInputSnapshot?.device.id)
-    // Prefer a microphone with its own lighting settings. Other microphones use the arm's section.
-    readonly property var pairedMicrophone: {
-        const mic = independentInputSnapshot;
-        const linked = s => s?.device?.kind === "microphone" && s.sections?.some(section => section.id === "boom-link");
-        if (linked(mic)) {
-            return mic;
+    readonly property var companions: {
+        const pairs = [];
+        for (const microphone of ListUtil.toList(overviews)) {
+            const sectionId = microphone?.subtitleSectionId;
+            if (!sectionId || microphone.device.kind !== "microphone" || !microphone.connected || !microphone.device.driverId) continue;
+            const local = microphone.sections?.find(section => section.id === sectionId);
+            if (local && local.icon !== "color-picker") continue;
+            const accessory = additionalHardware.find(s => s.device.kind === "audio_interface" && s.connected
+                && s.device.driverId === microphone.device.driverId
+                && s.sections?.some(section => section.id === sectionId && section.icon === "color-picker")
+                && !pairs.some(pair => pair.accessory === s));
+            if (accessory) pairs.push({microphone, accessory});
         }
-        return ListUtil.toList(overviews).find(linked)
-            || (mic?.device?.kind === "microphone" ? mic : null)
-            || (primaryOutputSnapshot?.device?.kind === "microphone" ? primaryOutputSnapshot : null);
+        return pairs;
     }
-    readonly property var pairedBoomSnapshot: pairedMicrophone ? additionalHardware.find(s =>
-        s.device.kind === "audio_interface" && s.connected !== false && s.sections?.some(section => section.id === "boom-link")) || null : null
-    readonly property var unpairedHardware: additionalHardware.filter(s => s !== pairedBoomSnapshot)
+    readonly property var unpairedHardware: additionalHardware.filter(s => !companions.some(pair => pair.accessory === s))
     readonly property string headerTitle: section
         ? String(section.title || "")
         : (activeDeviceSnapshot && activeDeviceSnapshot.device
@@ -283,8 +286,8 @@ PlasmaExtras.Representation {
         return ids;
     }
 
-    property string activeColorTargetDeviceId: ""
-    property string activeColorTargetSectionId: ""
+    property string colorDeviceId: ""
+    property var colorSection: null
 
     implicitWidth: Math.max(340, Math.min(540, popupWidth))
     implicitHeight: 452
@@ -735,10 +738,10 @@ PlasmaExtras.Representation {
                     onSectionRequested: function (sectionId) {
                         page.openSectionFor(page.activeDeviceId, sectionId, page.sectionOpenedFromHub);
                     }
-                    onEditColor: function (slot) {
-                        page.activeColorTargetDeviceId = page.activeDeviceId;
-                        page.activeColorTargetSectionId = page.section.id;
-                        cardColorPicker.openFor(page.activeDeviceId, page.section.id, slot);
+                    onEditColor: function (group) {
+                        page.colorDeviceId = page.activeDeviceId;
+                        page.colorSection = page.section;
+                        cardColorPicker.openFor(group);
                     }
                     onControlChangeRequested: function (controlId, value, confirmPrompt, expectsReconnect) {
                         page.requestControlWrite(page.activeDeviceId, controlId, value, confirmPrompt, expectsReconnect);
@@ -757,37 +760,21 @@ PlasmaExtras.Representation {
     CardColorPicker {
         id: cardColorPicker
         objectName: "card-color-picker"
-        microphoneMuted: Boolean(page.mixer?.input?.muted)
         translations: page.translations
-        sectionSnapshot: (page.sectionSnapshot
-            && String(page.sectionSnapshot.deviceId || "") === page.activeColorTargetDeviceId
-            && String(page.sectionSnapshot.sectionId || "") === page.activeColorTargetSectionId)
-            ? page.sectionSnapshot : null
+        sectionTitle: page.colorSection?.title || ""
+        loading: !page.colorSection || page.sectionSnapshot?.deviceId !== page.colorDeviceId
+            || page.sectionSnapshot?.sectionId !== page.colorSection.id
+        groups: loading ? [] : RgbColor.colorGroups(sectionView.groups)
         onClosed: {
-            if (!page.section && page.activeColorTargetDeviceId) {
-                page.sectionRequested(page.activeColorTargetDeviceId, "");
+            if (!page.section && page.colorDeviceId) {
+                page.sectionRequested(page.colorDeviceId, "");
             }
-            page.activeColorTargetDeviceId = "";
-            page.activeColorTargetSectionId = "";
+            page.colorDeviceId = "";
+            page.colorSection = null;
         }
-        onApplyRequested: function (targetDeviceId, colors, mode) {
-            function writeChanged(id, value) {
-                if (cardColorPicker.findControlValue(id, null) !== value) {
-                    page.requestControlWrite(targetDeviceId, id, value, null, false);
-                }
-            }
-            for (const slot of Object.keys(colors)) {
-                const parts = colors[slot];
-                writeChanged(slot + "_r", parts[0]);
-                writeChanged(slot + "_g", parts[1]);
-                writeChanged(slot + "_b", parts[2]);
-            }
-            // The driver can switch mode while writing a different color slot.
-            // Reassert the final selection after those writes, even if it was active on open.
-            const otherModeEdited = Object.keys(colors).some(slot => mode === "mic_color"
-                ? slot !== "mic" : mode === "manual" ? slot !== "unmuted" : slot === "mic");
-            if (otherModeEdited || cardColorPicker.findControlValue("link_mode", null) !== mode) {
-                page.requestControlWrite(targetDeviceId, "link_mode", mode, null, false);
+        onApplyRequested: function (writes) {
+            for (const write of writes) {
+                page.requestControlWrite(page.colorDeviceId, write.controlId, write.value, null, false);
             }
         }
     }
@@ -796,10 +783,10 @@ PlasmaExtras.Representation {
         id: deviceCard
         Layout.fillWidth: true
         Layout.minimumWidth: 0
-        pairedBoom: deviceCard.snapshot && deviceCard.snapshot === page.pairedMicrophone ? page.pairedBoomSnapshot : null
+        companion: page.companions.find(pair => pair.microphone === deviceCard.snapshot)?.accessory || null
         function sectionDeviceId(sectionId) {
-            return sectionId === "boom-link" && pairedBoom && !sections.some(s => s.id === sectionId)
-                ? pairedBoom.device.id : deviceId;
+            return companion && sectionId === shortcutId && !sections.some(s => s.id === sectionId)
+                ? companion.device.id : deviceId;
         }
         artworkSource: page.assetForSnapshot(deviceCard.snapshot)
         showArtwork: page.showHeadsetArtwork
@@ -813,20 +800,12 @@ PlasmaExtras.Representation {
                 page.openSectionFor(deviceCard.sectionDeviceId(sectionId), sectionId, fromHub);
             }
         }
-        onLightToggleRequested: function (currentOn) {
-            if (deviceCard.lightingDevice) {
-                page.requestControlWrite(deviceCard.lightingDevice.device.id, "light_on", !currentOn, null, false);
-            }
-        }
-        onColorWheelRequested: function (sectionId) {
-            if (deviceCard.snapshot && deviceCard.snapshot.device) {
-                const devId = deviceCard.sectionDeviceId(sectionId);
-                page.activeColorTargetDeviceId = devId;
-                page.activeColorTargetSectionId = String(sectionId);
-                // Reuse the section fetch channel without navigating away from the overview.
-                page.sectionRequested(devId, String(sectionId));
-                cardColorPicker.openFor(devId, String(sectionId));
-            }
+        onColorWheelRequested: function (section) {
+            page.colorDeviceId = deviceCard.sectionDeviceId(section.id);
+            page.colorSection = section;
+            // Reuse the section fetch channel without navigating away from the overview.
+            page.sectionRequested(page.colorDeviceId, section.id);
+            cardColorPicker.openFor(null);
         }
         onSettingsHubRequested: {
             if (deviceCard.snapshot && deviceCard.snapshot.device) {

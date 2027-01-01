@@ -7,6 +7,7 @@ import org.kde.plasma.components as PC
 import org.kde.plasma.extras as PlasmaExtras
 import "I18n.js" as I18n
 import "ListUtil.js" as ListUtil
+import "RgbColor.js" as RgbColor
 
 ColumnLayout {
     id: sectionView
@@ -18,7 +19,7 @@ ColumnLayout {
     property ShellTranslations translations: null
 
     signal sectionRequested(string sectionId)
-    signal editColor(string slot)
+    signal editColor(var group)
     signal controlChangeRequested(string controlId, var value, var confirmPrompt, bool expectsReconnect)
     signal actionTriggered(string actionId, var args, var confirmPrompt, bool expectsReconnect)
     signal cancelActionTriggered(string cancelActionId)
@@ -28,34 +29,7 @@ ColumnLayout {
     }
 
     readonly property var notices: ListUtil.toList(sectionSnapshot ? sectionSnapshot.notices : null)
-    readonly property var rawGroups: ListUtil.toList(sectionSnapshot ? sectionSnapshot.groups : null)
-    readonly property var lightingMode: sectionSnapshot?.sectionId === "boom-link"
-        ? rawGroups.find(group => group.id === "link-mode")?.controls?.find(c => c.id === "link_mode") : null
-    readonly property var groups: {
-        if (!lightingMode) return rawGroups;
-        const mode = lightingMode.value;
-        const activeSlots = mode === "mic_color" ? ["mic"] : mode === "manual" ? ["unmuted"] : ["unmuted", "muted"];
-        const result = [];
-        for (const group of rawGroups) {
-            const slot = { "link-mic": "mic", "link-unmuted": "unmuted", "link-muted": "muted" }[group.id];
-            if (!slot) {
-                result.push(group);
-                continue;
-            }
-            if (!activeSlots.includes(slot)) continue;
-            const channels = ["r", "g", "b"].map(key => group.controls.find(c => c.id === slot + "_" + key));
-            if (!channels.every(c => c && c.kind === "range" && c.writable && !c.confirm && !c.expectsReconnect && c.min === 0 && c.max === 255)) {
-                result.push(group);
-                continue;
-            }
-            result.push(Object.assign({}, group, {
-                controls: group.controls.filter(c => !channels.includes(c)),
-                colorSlot: slot,
-                colorValue: Qt.rgba(channels[0].value / 255, channels[1].value / 255, channels[2].value / 255, 1)
-            }));
-        }
-        return result;
-    }
+    readonly property var groups: ListUtil.toList(sectionSnapshot?.groups).map(RgbColor.decorateGroup)
     readonly property bool isEmpty: sectionSnapshot !== null && notices.length === 0 && groups.length === 0
 
     spacing: Kirigami.Units.mediumSpacing
@@ -108,22 +82,24 @@ ColumnLayout {
             id: groupDelegate
             required property var modelData
             readonly property string groupTitle: (modelData && modelData.title) ? String(modelData.title) : ""
-            readonly property bool isTitledCard: groupTitle.length > 0
+            readonly property var rgb: modelData.rgb || null
+            readonly property bool isCard: groupTitle.length > 0 || rgb !== null
             readonly property var controls: ListUtil.toList(modelData ? modelData.controls : null)
 
             objectName: "control-group-" + String(modelData && modelData.id ? modelData.id : "")
             Layout.fillWidth: true
-            implicitHeight: isTitledCard ? cardColOuter.implicitHeight : flatCol.implicitHeight
+            implicitHeight: isCard ? cardColOuter.implicitHeight : flatCol.implicitHeight
 
             ColumnLayout {
                 id: cardColOuter
-                visible: groupDelegate.isTitledCard
+                visible: groupDelegate.isCard
                 width: parent.width
                 spacing: Kirigami.Units.smallSpacing
 
                 PlasmaExtras.ListSectionHeader {
                     Layout.fillWidth: true
                     label: groupDelegate.groupTitle
+                    visible: groupDelegate.groupTitle.length > 0
                 }
 
                 Rectangle {
@@ -141,18 +117,18 @@ ColumnLayout {
                         spacing: Kirigami.Units.mediumSpacing
 
                         PC.Button {
-                            objectName: "edit-color-" + (groupDelegate.modelData.colorSlot || "")
-                            visible: Boolean(groupDelegate.modelData.colorSlot)
+                            objectName: "edit-color-" + (groupDelegate.rgb?.prefix || "")
+                            visible: groupDelegate.rgb !== null
                             enabled: !sectionView.busy
                             Layout.fillWidth: true
                             text: sectionView.tr("Edit color", "Выбрать цвет")
-                            onClicked: sectionView.editColor(groupDelegate.modelData.colorSlot)
+                            onClicked: sectionView.editColor(groupDelegate.modelData)
                             contentItem: RowLayout {
                                 Rectangle {
                                     Layout.preferredWidth: Kirigami.Units.gridUnit
                                     Layout.preferredHeight: Kirigami.Units.gridUnit
                                     radius: Kirigami.Units.cornerRadius
-                                    color: groupDelegate.modelData.colorValue || "transparent"
+                                    color: groupDelegate.rgb?.hex || "transparent"
                                     border.color: Kirigami.Theme.disabledTextColor
                                 }
                                 PC.Label {
@@ -160,14 +136,15 @@ ColumnLayout {
                                     text: sectionView.tr("Edit color", "Выбрать цвет")
                                 }
                                 PC.Label {
+                                    objectName: "color-preview-hex"
                                     font.family: "monospace"
-                                    text: String(groupDelegate.modelData.colorValue || "").toUpperCase()
+                                    text: (groupDelegate.rgb?.hex || "").toUpperCase()
                                 }
                             }
                         }
 
                         Repeater {
-                            model: groupDelegate.isTitledCard ? groupDelegate.controls : []
+                            model: groupDelegate.isCard ? groupDelegate.controls : []
 
                             delegate: ColumnLayout {
                                 id: titledCtrlRow
@@ -190,9 +167,9 @@ ColumnLayout {
                                     busy: sectionView.busy
                                     translations: sectionView.translations
                                     onValueSubmitted: function (controlId, value, confirmPrompt, expectsReconnect) {
-                                        const slot = groupDelegate.modelData.colorSlot;
-                                        if (slot && controlId === slot + "_preset" && value === "custom") {
-                                            sectionView.editColor(slot);
+                                        if (groupDelegate.rgb && titledCtrlRow.modelData.kind === "choice"
+                                                && controlId === groupDelegate.rgb.prefix + "_preset" && value === "custom") {
+                                            sectionView.editColor(groupDelegate.modelData);
                                             return;
                                         }
                                         sectionView.controlChangeRequested(controlId, value, confirmPrompt, expectsReconnect);
@@ -212,12 +189,12 @@ ColumnLayout {
 
             ColumnLayout {
                 id: flatCol
-                visible: !groupDelegate.isTitledCard
+                visible: !groupDelegate.isCard
                 width: parent.width
                 spacing: Kirigami.Units.mediumSpacing
 
                 Repeater {
-                    model: !groupDelegate.isTitledCard ? groupDelegate.controls : []
+                    model: !groupDelegate.isCard ? groupDelegate.controls : []
 
                     delegate: ColumnLayout {
                         id: flatCtrlRow
