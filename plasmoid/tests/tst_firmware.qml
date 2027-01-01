@@ -356,6 +356,26 @@ Item {
             compare(reopenedStage.text, "Этап 3 из 3");
         }
 
+        function test_new_device_during_update_keeps_cancel_on_original_device() {
+            const device = makeDeviceWithUpdateSection();
+            const other = makeDeviceWithUpdateSection();
+            other.device.id = "dev-earbuds-2";
+            popup.sectionSnapshot = makeUpdatesSectionSnapshot({
+                id: "update_progress", kind: "progress", label: "Update", state: "running",
+                percent: 42, stageTitle: "Sending firmware", cancellable: true,
+                cancelActionId: "cancel_update", cancelLabel: "Cancel"
+            });
+            popup.openSectionFor(device.device.id, "updates", true);
+            popup.overviews = [other, device];
+            waitForRendering(popup);
+            verify(!findChild(popup, "sound-card").visible);
+            compare(findChild(popup, "progressStageLabel").text, "Sending firmware");
+            mouseClick(findChild(popup, "progressCancelButton"));
+            compare(actionSpy.count, 1);
+            compare(actionSpy.signalArguments[0][0], device.device.id);
+            compare(actionSpy.signalArguments[0][1], "cancel_update");
+        }
+
         function test_reconnect_state_policy_and_optional_reconnect_warning() {
             const devId = "dev-earbuds-1";
             verify(!ReconnectState.isPopupBusy(false, devId, false));

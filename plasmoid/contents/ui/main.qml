@@ -20,6 +20,10 @@ PlasmoidItem {
         return Plasmoid.configuration[key] ?? fallback;
     }
 
+    function setConfigValue(key, value) {
+        Plasmoid.configuration[key] = value;
+    }
+
     // Plasmoid.configuration bindings with safe defaults.
     readonly property int cfgPopupWidth: configValue("popupWidth", 392)
     readonly property bool cfgShowOutputDevices: configValue("showOutputDevices", true)
@@ -63,6 +67,24 @@ PlasmoidItem {
     }
 
     readonly property Sound soundModel: sound
+    readonly property alias recommendationSource: recommendations
+    readonly property int suggestionReset: configValue("driverSuggestionReset", 0)
+    onSuggestionResetChanged: recommendations.support.restore("")
+
+    Binding {
+        target: recommendations.support
+        property: "hiddenIds"
+        value: ListUtil.toList(root.configValue("hiddenDriverModels", []))
+    }
+
+    InstallController {
+        id: installation
+        source: recommendations
+        active: recommendations.active
+        preferredHelper: root.configValue("driverHelper", "paru")
+        overviews: client.overviews
+        onRefreshRequested: client.refreshDevices(true)
+    }
 
     Sound {
         id: sound
@@ -80,6 +102,13 @@ PlasmoidItem {
         onMetricsSkipped: function (token) {
             batteryPoll.skip(token);
         }
+    }
+
+    RecommendationSource {
+        id: recommendations
+        active: root.popupOpen && root.configValue("driverSuggestions", true)
+        sound: root.soundModel
+        bus: client.audioBus
     }
 
     readonly property var primarySnapshot: {
@@ -240,6 +269,16 @@ PlasmoidItem {
     fullRepresentation: DevicePopup {
         id: popup
         mixer: sound
+        installer: installation
+        onHideModel: function (modelId) {
+            const previous = recommendations.support.hiddenIds;
+            if (!previous.includes(modelId)) {
+                root.setConfigValue("hiddenDriverModels", previous.concat([modelId]));
+            }
+        }
+        onHelperChosen: function (helper) {
+            root.setConfigValue("driverHelper", helper);
+        }
         overviews: client.overviews
         assetUrls: client.assets.cache
         sectionSnapshot: client.activeSectionSnapshot
@@ -264,7 +303,10 @@ PlasmoidItem {
             client.bumpGeneration();
             client.fetchOverview(deviceId);
         }
-        onRefreshRequested: client.refreshDevices(true)
+        onRefreshRequested: {
+            client.refreshDevices(true);
+            recommendations.refresh();
+        }
         onSectionRequested: function (deviceId, sectionId) {
             client.fetchSection(deviceId, sectionId);
         }

@@ -20,11 +20,15 @@ Item {
     property string activeSectionDeviceId: ""
     property string activeSectionId: ""
 
+    readonly property alias audioBus: bus
     readonly property bool serviceRegistered: bus.registered
     property bool loading: false
     property bool busy: false
     property string errorText: ""
     property int requestGeneration: 0
+    property var managerRequest: null
+    property bool managerDirty: false
+    property string installedDrivers: ""
 
     // Ordered list of Device1 object paths from Manager1.DevicePaths
     property var devicePaths: []
@@ -51,7 +55,11 @@ Item {
         onRequested: function (assetId, drvGen) {
             const reply = client.callManagerMethod("GetAsset", [assetId]);
             client.handlePendingReply(reply, function (_val, values) {
-                client.assets.complete(assetId, values, drvGen);
+                // Plasma decodes ay as a QList of DBus.byte value types.
+                const bytes = values[1];
+                const data = bytes && bytes.length && bytes[0].value !== undefined
+                    ? Array.from(bytes, item => item.value) : bytes;
+                client.assets.complete(assetId, [String(values[0]), data], drvGen);
             }, function (_msg, errName) {
                 client.assets.handleAssetError(assetId, errName, drvGen);
             });
@@ -75,6 +83,7 @@ Item {
 
     signal metricsReply(var token, var metrics)
     signal metricsSkipped(var token)
+    signal recommendationsChanged()
 
     visible: false
     width: 0
@@ -98,6 +107,9 @@ Item {
 
     function bumpGeneration() {
         requestGeneration += 1;
+        managerRequest = null;
+        managerDirty = false;
+        loading = false;
     }
 
     function cancelPendingOverviewFetches() {
@@ -143,6 +155,7 @@ Item {
         bumpGeneration();
         cancelPendingOverviewFetches();
         assets.clear();
+        installedDrivers = "";
         devicePaths = [];
         pathToDeviceId = ({});
         deviceIdToPath = ({});
@@ -195,7 +208,10 @@ Item {
             if (!nextSet[oldPath]) {
                 const oldId = p2id[oldPath];
                 delete p2id[oldPath];
-                delete openCopy[oldPath];
+                if (openCopy[oldPath]) {
+                    callDeviceMethod(oldPath, "CloseSession", []);
+                    delete openCopy[oldPath];
+                }
                 delete pendCopy[oldPath];
                 if (oldId) {
                     delete id2p[oldId];
@@ -246,7 +262,7 @@ Item {
     }
 
     function refreshDevices(callDaemonRefresh) {
-        if (!serviceRegistered) {
+        if (!active || !serviceRegistered) {
             loading = false;
             return;
         }
@@ -273,31 +289,53 @@ Item {
     }
 
     function fetchManagerDevicePaths() {
-        const gen = requestGeneration;
-        const reply = bus.call(
-            bus.managerPath,
-            "org.freedesktop.DBus.Properties",
-            "Get",
-            [bus.managerInterface, "DevicePaths"]
-        );
-        handlePendingReply(reply, function (val) {
-            if (ReconnectState.isStaleGeneration(gen, requestGeneration)) {
+        if (!active || !serviceRegistered) {
+            return;
+        }
+        if (managerRequest) {
+            managerDirty = true;
+            return;
+        }
+        const reply = bus.getAll(managerPath, managerInterface);
+        managerRequest = reply;
+        function complete() {
+            if (reply !== managerRequest) {
+                return false;
+            }
+            managerRequest = null;
+            if (managerDirty) {
+                managerDirty = false;
+                fetchManagerDevicePaths();
+                return false;
+            }
+            return true;
+        }
+        handlePendingReply(reply, function (props) {
+            if (!complete()) {
                 return;
             }
+            const forced = loading;
             loading = false;
-            const unwrapped = (val && val.value !== undefined) ? val.value : val;
-            handleDevicePathsUpdated(unwrapped);
+            const drivers = ListUtil.toList(props.InstalledDrivers).map(String).join(":");
+            const changed = installedDrivers !== drivers;
+            installedDrivers = drivers;
+            if (changed) {
+                assets.clear();
+            }
+            const paths = ListUtil.normalizePathList(props.DevicePaths);
+            if (forced || changed || paths.length !== devicePaths.length || paths.some((path, i) => path !== devicePaths[i])) {
+                handleDevicePathsUpdated(paths);
+            }
         }, function (msg) {
-            if (ReconnectState.isStaleGeneration(gen, requestGeneration)) {
-                return;
+            if (complete() && loading) {
+                loading = false;
+                errorText = msg;
             }
-            loading = false;
-            errorText = msg;
         });
     }
 
     function applySnapshot(snap, objectPath) {
-        if (!snap || typeof snap !== "object") {
+        if (!snap || typeof snap !== "object" || (objectPath && devicePaths.indexOf(objectPath) < 0)) {
             return;
         }
         // DeviceSnapshot has `device` and `quickControls`
@@ -359,7 +397,7 @@ Item {
     }
 
     function fetchOverviewByPath(objectPath) {
-        if (!objectPath || !serviceRegistered) {
+        if (!active || !objectPath || !serviceRegistered || devicePaths.indexOf(objectPath) < 0) {
             return;
         }
         if (pendingOverviewPaths[objectPath]) {
@@ -371,7 +409,7 @@ Item {
         const gen = requestGeneration;
         const reply = callDeviceMethod(objectPath, "GetOverview", [locale]);
         handlePendingReply(reply, function (val) {
-            if (ReconnectState.isStaleGeneration(gen, requestGeneration)) {
+            if (ReconnectState.isStaleGeneration(gen, requestGeneration) || !openedSessionPaths[objectPath]) {
                 return;
             }
             try {
@@ -403,7 +441,7 @@ Item {
         const secId = String(sectionId || "");
         activeSectionDeviceId = devId;
         activeSectionId = secId;
-        if (!devId || !secId || !serviceRegistered) {
+        if (!active || !devId || !secId || !serviceRegistered) {
             return;
         }
         const path = deviceIdToPath[devId];
@@ -414,7 +452,7 @@ Item {
         const gen = requestGeneration;
         const reply = callDeviceMethod(path, "ReadSection", [secId, locale]);
         handlePendingReply(reply, function (val) {
-            if (ReconnectState.isStaleGeneration(gen, requestGeneration)) {
+            if (ReconnectState.isStaleGeneration(gen, requestGeneration) || !openedSessionPaths[path]) {
                 return;
             }
             try {
@@ -618,23 +656,18 @@ Item {
 
     function closeSessionByPath(objectPath) {
         const path = String(objectPath || "");
-        if (!path) {
+        if (!openedSessionPaths[path]) {
             return;
         }
-        if (openedSessionPaths[path]) {
-            const next = Object.assign({}, openedSessionPaths);
-            delete next[path];
-            openedSessionPaths = next;
-        }
+        const next = Object.assign({}, openedSessionPaths);
+        delete next[path];
+        openedSessionPaths = next;
         callDeviceMethod(path, "CloseSession", []);
     }
 
     function closeSession(deviceId) {
         const path = deviceIdToPath[String(deviceId || "")];
         if (!path || !serviceRegistered) {
-            return;
-        }
-        if (!active && !openedSessionPaths[path]) {
             return;
         }
         closeSessionByPath(path);
@@ -654,7 +687,12 @@ Item {
             errorText = "";
             assets.beginSession();
             if (serviceRegistered) {
-                refreshDevices(true);
+                const generation = requestGeneration;
+                bus.checkOwner(function () {
+                    if (generation === client.requestGeneration) {
+                        client.refreshDevices(true);
+                    }
+                });
             }
         } else {
             cancelPendingOverviewFetches();
@@ -672,7 +710,11 @@ Item {
             }
             return;
         }
+        const ownerGeneration = bus.ownerGeneration;
         function process() {
+            if (ownerGeneration !== bus.ownerGeneration) {
+                return;
+            }
             if (reply.isError) {
                 const msg = (reply.error && reply.error.message)
                     ? String(reply.error.message)
@@ -687,10 +729,19 @@ Item {
                 onSuccess(reply.value, reply.values);
             }
         }
+        function deliver() {
+            // Legacy registration stays true across a direct owner swap. A reply
+            // from the previous process can arrive before the next polling tick.
+            if (bus.watching && !bus.supportsSignals && ownerGeneration === bus.ownerGeneration) {
+                bus.checkOwner(process);
+            } else {
+                process();
+            }
+        }
         if (reply.isFinished) {
-            process();
+            deliver();
         } else {
-            reply.finished.connect(process);
+            reply.finished.connect(deliver);
         }
     }
 
@@ -730,26 +781,30 @@ Item {
         }
     }
 
+    onServiceRegisteredChanged: {
+        if (serviceRegistered) {
+            reconnectBannerDelay.stop();
+            errorText = "";
+            if (active) {
+                refreshDevices(false);
+            }
+        } else {
+            clearAllDeviceState();
+            reconnectBannerDelay.restart();
+        }
+    }
+
     AudioBus {
         id: bus
         active: client.active
         devicePaths: client.devicePaths
 
-        onRegisteredChanged: {
-            if (bus.registered) {
-                reconnectBannerDelay.stop();
-                client.errorText = "";
-                if (client.active) {
-                    client.refreshDevices(false);
-                }
-            } else {
-                client.clearAllDeviceState();
-                reconnectBannerDelay.restart();
+        onOwnerLeaving: client.closeAllOpenedSessions()
+        onRecommendationsChanged: client.recommendationsChanged()
+        onManagerChanged: {
+            if (bus.supportsSignals || (!client.loading && !client.managerRequest)) {
+                client.fetchManagerDevicePaths();
             }
-        }
-
-        onPathsChanged: function (paths) {
-            client.handleDevicePathsUpdated(paths);
         }
 
         onDriversReloaded: {
@@ -778,9 +833,5 @@ Item {
         }
     }
 
-    Component.onCompleted: {
-        if (active && serviceRegistered) {
-            refreshDevices(false);
-        }
-    }
+    Component.onDestruction: closeAllOpenedSessions()
 }

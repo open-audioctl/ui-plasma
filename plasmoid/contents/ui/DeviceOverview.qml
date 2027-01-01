@@ -15,6 +15,8 @@ ColumnLayout {
     property bool showArtwork: true
     property bool showInlineControls: true
     property bool showUpdateBanner: true
+    property bool suppressDriverNotice: false
+    readonly property alias heading: deviceNameLabel
     property bool busy: false
     property var switcherDevices: []
     property ShellTranslations translations: null
@@ -64,6 +66,9 @@ ColumnLayout {
             if (!n) {
                 return false;
             }
+            if (suppressDriverNotice && n.id === "system.no_driver") {
+                return false;
+            }
             if (n.category === "update_available" && !showUpdateBanner) {
                 return false;
             }
@@ -72,6 +77,10 @@ ColumnLayout {
     }
 
     spacing: Kirigami.Units.mediumSpacing
+
+    Kirigami.Separator {
+        Layout.fillWidth: true
+    }
 
     // Hero Row: Artwork (zoomed into frame) + Name/Subtitle + Single Battery + Switcher + Gear
     RowLayout {
@@ -116,8 +125,23 @@ ColumnLayout {
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
                 text: overview.descriptor ? String(overview.descriptor.displayName || "") : ""
+                textFormat: Text.PlainText
                 font.weight: Font.DemiBold
-                elide: Text.ElideRight
+                wrapMode: Text.Wrap
+                Accessible.role: Accessible.Heading
+                Accessible.name: text
+                Accessible.focusable: true
+                Accessible.focused: activeFocus
+
+                Rectangle {
+                    anchors.fill: parent
+                    anchors.margins: -2
+                    visible: deviceNameLabel.activeFocus
+                    color: "transparent"
+                    border.color: Kirigami.Theme.focusColor
+                    border.width: 2
+                    radius: Kirigami.Units.cornerRadius
+                }
             }
 
             PC.ToolButton {

@@ -17,7 +17,7 @@ jobs:
         run: >-
           pacman -Syu --noconfirm --needed
           git ki18n kirigami kpackage libplasma plasma-pa plasma-workspace python qt6-declarative
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - name: Validate metadata JSON
         run: python3 -m json.tool plasmoid/metadata.json >/dev/null
       - name: Lint QML

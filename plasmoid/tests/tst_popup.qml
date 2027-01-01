@@ -199,6 +199,50 @@ TestCase {
         assetUrls: ({ "acme/studio-pro-1": samplePngDataUrl })
     }
 
+    Component {
+        id: installerFixture
+        InstallController {
+            source: RecommendationSource {}
+            overviews: popup.overviews
+            environment: ({ family: "arch", distribution: "arch", architecture: "x86_64",
+                paru: true, terminal: "konsole", installed: {} })
+        }
+    }
+
+    readonly property string offeredModel: "razer/hammerhead-v3-hyperspeed"
+
+    function showOffer() {
+        const controller = createTemporaryObject(installerFixture, this);
+        verify(controller);
+        const support = controller.source.support;
+        support.active = true;
+        support.status = "absent";
+        support.publish([{ modelId: offeredModel, driverId: "razer", transport: "usb_hid",
+            role: "dongle", state: "missing", reason: "base_missing" }]);
+        popup.installer = controller;
+        waitForRendering(popup);
+        const button = findChild(popup, "offer-install-" + offeredModel);
+        verify(button && button.visible);
+        return button;
+    }
+
+    function bindOffer(deviceKey) {
+        const support = popup.installer.source.support;
+        support.status = "ready";
+        support.publish([Object.assign({}, support.records[0], {
+            state: "bound", reason: "ready", deviceKey: deviceKey
+        })]);
+    }
+
+    function offeredHeadset(id) {
+        const headset = makeHeadsetSnapshot({ inputNames: [], outputNames: [] });
+        headset.device.id = id;
+        headset.device.driverId = "razer";
+        headset.device.model = "hammerhead-v3-hyperspeed";
+        headset.device.displayName = "Razer Hammerhead V3 HyperSpeed";
+        return headset;
+    }
+
     SignalSpy {
         id: controlSpy
         target: popup
@@ -235,6 +279,94 @@ TestCase {
         actionSpy.clear();
         sectionSpy.clear();
         waitForRendering(popup);
+    }
+
+    function cleanup() {
+        popup.installer = null;
+    }
+
+    function test_offer_replaces_empty_stream_message_but_preserves_mixer_and_route() {
+        popup.overviews = [];
+        const output = popup.mixer.output;
+        const input = popup.mixer.input;
+        const playback = findChild(popup, "playback-stream");
+        const recording = findChild(popup, "recording-stream");
+        const empty = findChild(popup, "empty-streams");
+        compare(empty.visible, !playback && !recording);
+        const button = showOffer();
+        verify(!empty.visible);
+        verify(findChild(popup, "sound-card").visible);
+        if (playback) {
+            verify(playback.visible);
+        }
+        if (recording) {
+            verify(recording.visible);
+        }
+
+        mouseClick(findChild(popup, "tab-1"));
+        verify(!button.visible);
+        compare(empty.visible, !playback && !recording);
+        bindOffer(0);
+        popup.overviews = [offeredHeadset("new-output")];
+        waitForRendering(popup);
+        compare(popup.tab, 1);
+        compare(popup.mixer.output, output);
+        compare(popup.mixer.input, input);
+        verify(!findChild(popup, "output-device-card").visible);
+        mouseClick(findChild(popup, "tab-0"));
+        verify(findChild(popup, "output-device-card").visible);
+    }
+
+    function test_offer_suppresses_only_generic_driver_notice() {
+        const system = makeHeadsetSnapshot({ notices: [
+            { id: "system.no_driver", text: "Generic sound controls", severity: "info", actions: [] },
+            { id: "system.endpoint_conflict", text: "Endpoint conflict", severity: "warning", actions: [] }
+        ] });
+        system.device.driverId = "system";
+        popup.overviews = [system];
+        waitForRendering(popup);
+        verify(findChild(popup, "notice-system.no_driver").visible);
+        showOffer();
+        compare(findChild(popup, "notice-system.no_driver"), null);
+        verify(findChild(popup, "notice-system.endpoint_conflict").visible);
+        mouseClick(findChild(popup, "offer-later-" + offeredModel));
+        tryVerify(function () { return findChild(popup, "notice-system.no_driver") !== null; });
+    }
+
+    function test_focused_offer_moves_to_matching_physical_device_without_switching_output() {
+        popup.autoSwitchToActiveOutput = false;
+        popup.selectedOutputDeviceId = "dev-headset-1";
+        const button = showOffer();
+        button.forceActiveFocus(Qt.TabFocusReason);
+        verify(button.activeFocus);
+        bindOffer(2);
+        popup.overviews = [makeHeadsetSnapshot(), offeredHeadset("left-desk"), offeredHeadset("right-desk")];
+        waitForRendering(popup);
+        const first = findChild(popup, "device-card-left-desk");
+        const second = findChild(popup, "device-card-right-desk");
+        verify(first && first.visible && second && second.visible);
+        const heading = findChild(second, "device-name");
+        tryCompare(heading, "activeFocus", true);
+        compare(popup.primaryOutputSnapshot.device.id, "dev-headset-1");
+        compare(popup.tab, 0);
+        const top = heading.mapToItem(popup, 0, 0).y;
+        verify(top >= popup.header.height && top + heading.height <= popup.height);
+        mouseClick(findChild(second, "open-device-settings"));
+        tryCompare(popup, "settingsHubOpen", true);
+        compare(popup.activeDeviceId, "right-desk");
+    }
+
+    function test_offer_replacement_preserves_focus_outside_the_offer() {
+        popup.overviews = [];
+        showOffer();
+        const tab = findChild(popup, "tab-0");
+        tab.forceActiveFocus(Qt.TabFocusReason);
+        verify(tab.activeFocus);
+        popup.overviews = [offeredHeadset("headset")];
+        bindOffer(0);
+        waitForRendering(popup);
+        verify(findChild(popup, "output-device-card").visible);
+        verify(tab.activeFocus);
     }
 
     function test_back_cancels_confirm_gated_profile_without_writing() {

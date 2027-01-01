@@ -27,6 +27,7 @@ Kirigami.InlineMessage {
     }
 
     objectName: notice && notice.id ? ("notice-" + notice.id) : "notice-banner"
+    visible: Boolean(notice && notice.text)
     type: severityToMessageType(notice ? notice.severity : "info")
     text: notice && notice.text ? String(notice.text) : ""
 

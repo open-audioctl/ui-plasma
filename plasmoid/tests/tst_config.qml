@@ -43,6 +43,39 @@ TestCase {
         field.text = saved;
     }
 
+    function test_driver_suggestion_preferences() {
+        const page = devices.item;
+        const toggle = findChild(page, "cfg-driver-suggestions");
+        const restore = findChild(page, "cfg-restore-driver-suggestions");
+        const restoreHidden = findChild(page, "cfg-restore-hidden-driver-models");
+        compare(page.cfg_driverSuggestions, true);
+        compare(page.cfg_driverHelper, "paru");
+        compare(page.cfg_driverSuggestionReset, 0);
+        compare(page.cfg_hiddenDriverModels.length, 0);
+        verify(!restoreHidden.visible);
+
+        page.cfg_driverSuggestions = false;
+        compare(toggle.checked, false);
+        toggle.checked = true;
+        compare(page.cfg_driverSuggestions, true);
+
+        page.cfg_hiddenDriverModels = ["sony/wh-1000xm6"];
+        tryVerify(function () {
+            return findChild(page, "cfg-hidden-driver-model") !== null;
+        });
+        compare(findChild(page, "cfg-hidden-driver-model").text, "Sony WH-1000XM6");
+        verify(restoreHidden.visible);
+        restore.clicked();
+        restore.clicked();
+        compare(page.cfg_driverSuggestionReset, 2);
+        compare(page.cfg_hiddenDriverModels[0], "sony/wh-1000xm6");
+
+        restoreHidden.clicked();
+        compare(page.cfg_hiddenDriverModels.length, 0);
+        verify(!restoreHidden.visible);
+        compare(page.cfg_driverSuggestionReset, 2);
+    }
+
     function test_network_proxy_field() {
         const page = devices.item;
         const field = findChild(page, "cfg-network-proxy");

@@ -13,6 +13,7 @@ PlasmaExtras.Representation {
     readonly property ShellTranslations translations: ShellTranslations {}
     readonly property bool shown: visible && Boolean(Window.window && Window.window.visible)
     required property Sound mixer
+    property InstallController installer: null
 
     // Array of DeviceSnapshot objects from open-audioctld (empty when daemon absent)
     property var overviews: []
@@ -44,6 +45,8 @@ PlasmaExtras.Representation {
     property bool sectionOpenedFromHub: false
     property var pendingConfirm: null
 
+    signal hideModel(string modelId)
+    signal helperChosen(string helper)
     signal deviceSelected(string deviceId)
     signal refreshRequested()
     signal sectionRequested(string deviceId, string sectionId)
@@ -62,6 +65,37 @@ PlasmaExtras.Representation {
         const flickable = scroll.contentItem as Flickable;
         if (flickable) {
             flickable.contentY = 0;
+        }
+    }
+
+    // DriverOffers requests a handover only when the disappearing offer held focus.
+    function focusReplacement(modelId) {
+        if (!shown || !soundPage || !installer || pendingConfirm) {
+            return;
+        }
+        const record = installer.source.support.records.find(r => r.modelId === modelId);
+        const matches = snap => ListUtil.isHardwareDriver(snap) && snap.connected !== false
+            && snap.device.driverId + "/" + snap.device.model === modelId
+            && (snap.sections?.length || snap.quickControls?.length || snap.metrics?.length);
+        // deviceKey is the roster index. Partial overview replies may not yet be in sync.
+        const keyed = overviews[record?.deviceKey];
+        const target = matches(keyed) ? keyed : ListUtil.toList(overviews).find(matches);
+        if (!target) {
+            return;
+        }
+        const id = target.device.id;
+        const card = outputDeviceCard.deviceId === id ? outputDeviceCard
+            : inputDeviceCard.deviceId === id ? inputDeviceCard
+            : extraCards.itemAt(additionalHardware.findIndex(s => s.device.id === id)) as DeviceOverview;
+        if (!card || !card.visible) {
+            return;
+        }
+        card.heading.forceActiveFocus(Qt.TabFocusReason);
+        bodyCol.ensurePolished();
+        const flickable = scroll.contentItem as Flickable;
+        if (flickable) {
+            const y = card.mapToItem(flickable.contentItem, 0, 0).y;
+            flickable.contentY = Math.max(0, Math.min(y, flickable.contentHeight - flickable.height));
         }
     }
 
@@ -204,7 +238,11 @@ PlasmaExtras.Representation {
 
     readonly property var activeDeviceSnapshot: findOverviewById(activeDeviceId) || primaryOutputSnapshot
     readonly property var activeDeviceSections: ListUtil.toList(activeDeviceSnapshot ? activeDeviceSnapshot.sections : null)
-    readonly property bool hasAnyDevice: primaryOutputSnapshot !== null || independentInputSnapshot !== null
+    readonly property bool soundPage: tab === 0 && !section && !settingsHubOpen
+    readonly property bool hasAnyDevice: primaryOutputSnapshot !== null || independentInputSnapshot !== null || offers.hasOffers
+    // A package can unlock several devices, including ones without a Pulse node.
+    readonly property var additionalHardware: ListUtil.toList(overviews).filter(s => ListUtil.isHardwareDriver(s)
+        && s.device.id !== primaryOutputSnapshot?.device.id && s.device.id !== independentInputSnapshot?.device.id)
     readonly property bool quickOutputsVisible: showOutputDevices && mixer.outputs.count > 1
     readonly property string headerTitle: section
         ? String(section.title || "")
@@ -222,6 +260,9 @@ PlasmaExtras.Representation {
             if (ids.indexOf(inId) < 0) {
                 ids.push(inId);
             }
+        }
+        for (const snapshot of additionalHardware) {
+            ids.push(String(snapshot.device.id));
         }
         if (activeDeviceId.length > 0 && ids.indexOf(activeDeviceId) < 0 && findOverviewById(activeDeviceId)) {
             ids.push(activeDeviceId);
@@ -531,7 +572,7 @@ PlasmaExtras.Representation {
                 PopupSoundControls {
                     objectName: "sound-card"
                     Layout.fillWidth: true
-                    visible: page.tab === 0 && !page.section && !page.settingsHubOpen
+                    visible: page.soundPage
                     mixer: page.mixer
                     quickOutputsVisible: page.quickOutputsVisible
                     showHeadsetArtwork: page.showHeadsetArtwork
@@ -544,16 +585,20 @@ PlasmaExtras.Representation {
                     }
                 }
 
-                // ── Section 2: Active Output Device Block ──
-                Kirigami.Separator {
+                DriverOffers {
+                    id: offers
                     Layout.fillWidth: true
-                    visible: page.primaryOutputSnapshot !== null && page.tab === 0 && !page.section && !page.settingsHubOpen
+                    visible: page.soundPage && hasOffers
+                    installer: page.installer
+                    onHideModel: modelId => page.hideModel(modelId)
+                    onHelperChosen: helper => page.helperChosen(helper)
+                    onFocusModel: modelId => Qt.callLater(page.focusReplacement, modelId)
                 }
 
                 PopupDeviceCard {
                     id: outputDeviceCard
                     objectName: "output-device-card"
-                    visible: page.primaryOutputSnapshot !== null && page.tab === 0 && !page.section && !page.settingsHubOpen
+                    visible: page.soundPage && page.primaryOutputSnapshot !== null
                     snapshot: page.primaryOutputSnapshot
                     switcherDevices: page.overviews
                     onDeviceSwitchRequested: function (deviceId) {
@@ -561,16 +606,10 @@ PlasmaExtras.Representation {
                     }
                 }
 
-                // ── Section 3: Independent Input Device Block (only when distinct from output device) ──
-                Kirigami.Separator {
-                    Layout.fillWidth: true
-                    visible: page.independentInputSnapshot !== null && page.tab === 0 && !page.section && !page.settingsHubOpen
-                }
-
                 PopupDeviceCard {
                     id: inputDeviceCard
                     objectName: "input-device-card"
-                    visible: page.independentInputSnapshot !== null && page.tab === 0 && !page.section && !page.settingsHubOpen
+                    visible: page.soundPage && page.independentInputSnapshot !== null
                     snapshot: page.independentInputSnapshot
                     switcherDevices: page.inputSwitcherDevices.length > 1 ? page.inputSwitcherDevices : []
                     onDeviceSwitchRequested: function (deviceId) {
@@ -578,10 +617,22 @@ PlasmaExtras.Representation {
                     }
                 }
 
-                // ── Mixer Tab or Fallback Streams when no Device Connected ──
+                Repeater {
+                    id: extraCards
+                    // Reuse cards on battery and control updates.
+                    model: page.additionalHardware.length
+                    delegate: PopupDeviceCard {
+                        required property int index
+                        objectName: "device-card-" + deviceId
+                        visible: page.soundPage && snapshot !== null
+                        snapshot: page.additionalHardware[index] ?? null
+                    }
+                }
+
                 MixerStreams {
                     Layout.fillWidth: true
-                    visible: !page.section && !page.settingsHubOpen && (page.tab === 1 || (page.tab === 0 && !page.hasAnyDevice))
+                    visible: !page.section && !page.settingsHubOpen
+                        && (page.tab === 1 || !page.hasAnyDevice || hasStreams)
                     showDevices: page.tab === 1
                     showArtwork: page.showHeadsetArtwork
                     artworkResolver: page.artworkForPulseNode
@@ -695,6 +746,7 @@ PlasmaExtras.Representation {
         showArtwork: page.showHeadsetArtwork
         showInlineControls: page.showInlineNoiseSettings
         showUpdateBanner: page.showFirmwareBanner
+        suppressDriverNotice: offers.hasOffers
         busy: page.busy || page.pendingConfirm !== null
         translations: page.translations
         onSectionRequested: function (sectionId, fromHub) {

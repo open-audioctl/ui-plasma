@@ -11,6 +11,7 @@ ColumnLayout {
     id: streams
     required property Sound sound
     property bool showDevices: false
+    readonly property bool hasStreams: playback.count > 0 || recording.count > 0
     property bool showArtwork: true
     property var artworkResolver: null
     property ShellTranslations translations: null
@@ -70,10 +71,11 @@ ColumnLayout {
     }
 
     PlasmaExtras.PlaceholderMessage {
+        objectName: "empty-streams"
         Layout.fillWidth: true
         Layout.topMargin: Kirigami.Units.largeSpacing
         Layout.bottomMargin: Kirigami.Units.largeSpacing
-        visible: !playback.count && !recording.count
+        visible: !streams.hasStreams
         iconName: "audio-volume-muted"
         text: streams.tr("No active applications", "Нет активных приложений")
         explanation: streams.tr("Applications will appear here while playing or recording audio.", "Приложения появятся здесь, когда начнут воспроизводить или записывать звук.")

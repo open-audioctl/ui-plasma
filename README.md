@@ -23,22 +23,24 @@
 
 ## Installation
 
-Use KDE Plasma 6 with its `plasma-pa` audio integration. Install the optional `open-audioctl` daemon and a compatible driver for hardware-specific controls. After installing the widget, add **Sound and Audio Devices** in Plasma's **Add Widgets** panel.
+Use Plasma 6 with `plasma-pa`. Open **Add Widgets → Get New Widgets** and search for [Sound and Audio Devices](https://store.kde.org/p/2386000/). The standalone widget includes a working mixer. Add it to the panel, connect a supported headset and open **Sound**. Choose **Install components** or **Install driver**, review the packages, then open the terminal to confirm. The panel checks the driver and device again after installation.
+
+**Later** postpones a suggestion until the next observed connection. **Hide for this model** persists across sign-ins. Restore suggestions, switch them off, check the base package or update installed components in **Devices and network**. For an unknown device, [request support](https://github.com/open-audioctl/daemon/issues/new) with the model and the name of its companion app.
 
 ### Arch Linux (AUR)
 
-```bash
-yay -S open-audioctl-plasma open-audioctl
-```
+Run `yay -S open-audioctl-plasma` or `paru -S open-audioctl-plasma`. The AUR widget depends on the base service. Vendor drivers remain optional. If both copies are installed, Plasma uses the user copy first. Update it through KDE Store or move that copy aside after backing up its settings to use the system package.
 
-### Ubuntu / Debian (`.deb`, KDE Plasma 6)
+### Ubuntu / Debian
 
-For KDE Plasma 6 desktops (Kubuntu 24.10+, KDE Neon, Debian 13+), download the `.deb` from [GitHub Releases](https://github.com/open-audioctl/ui-plasma/releases/latest):
+On Debian 13 KDE or Kubuntu 26.04, download the widget from [GitHub Releases](https://github.com/open-audioctl/ui-plasma/releases/latest). Native components require amd64.
 
 ```bash
-curl -fLO https://github.com/open-audioctl/ui-plasma/releases/download/v1.1.4/open-audioctl-plasma_1.1.4-1_all.deb
-sudo apt install ./open-audioctl-plasma_1.1.4-1_all.deb
+curl -fLO https://github.com/open-audioctl/ui-plasma/releases/download/v1.2.0/open-audioctl-plasma_1.2.0-1_all.deb
+sudo apt install ./open-audioctl-plasma_1.2.0-1_all.deb
 ```
+
+The Store installation needs `curl` and `ca-certificates` for downloads. After confirmation the client checks each selected release file against the SHA-256 bundled in the widget and verifies its package name, architecture and version before starting APT. The widget release is the trust anchor. There is no separate signed APT repository. Install a newer widget to get updated package hashes.
 
 ## Configuration
 

@@ -58,5 +58,15 @@
       <default>true</default>
     </entry>
     <entry name="networkProxy" type="String"><default></default></entry>
+    <entry name="driverSuggestions" type="Bool">
+      <default>true</default>
+    </entry>
+    <entry name="hiddenDriverModels" type="StringList"/>
+    <entry name="driverHelper" type="String">
+      <default>paru</default>
+    </entry>
+    <entry name="driverSuggestionReset" type="Int">
+      <default>0</default>
+    </entry>
   </group>
 </kcfg>

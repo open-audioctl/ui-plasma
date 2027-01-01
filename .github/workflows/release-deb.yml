@@ -1,27 +1,29 @@
 name: Release .deb
 
+# Build with only the proposed tag. To publish tested bytes after tagging the
+# same commit, supply both the successful build run ID and the approved SHA-256.
 on:
-  push:
-    tags:
-      - "v*"
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag to attach .deb to (e.g. v1.0.0)"
+        description: Release tag (vX.Y.Z)
         required: true
-        default: "v1.0.0"
+        type: string
+      candidate_run_id:
+        description: Successful build run ID (empty to build only)
+        type: string
+      sha256:
+        description: Approved .deb SHA-256 (empty to build only)
         type: string
 
 permissions:
   contents: write
+  actions: read
 
 jobs:
   deb:
-    uses: open-audioctl/.github/.github/workflows/release-deb.yml@main
+    uses: open-audioctl/.github/.github/workflows/release-deb.yml@c7c8b8bbea4d061fbabdf53241840f169b9b25af
     with:
-      kind: plasma
-      pkg_name: open-audioctl-plasma
-      pkg_desc: "Vendor-agnostic KDE Plasma 6 audio volume, mixer, and open-audioctl device widget"
-      extra_depends: "plasma-workspace (>= 4:6.0), plasma-pa (>= 4:6.0)"
-      recommends: "open-audioctl (>= 1.0.0), qml6-module-org-kde-ki18n, qml6-module-org-kde-kirigami"
       release_tag: ${{ inputs.tag }}
+      candidate_run_id: ${{ inputs.candidate_run_id }}
+      sha256: ${{ inputs.sha256 }}

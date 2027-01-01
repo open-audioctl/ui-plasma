@@ -4,6 +4,8 @@ import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 import org.kde.kcmutils as KCM
 import "ProxyUrl.js" as ProxyUrl
+import "Recommendations.js" as Recommendations
+import "SupportText.js" as Texts
 
 KCM.SimpleKCM {
     id: root
@@ -15,6 +17,59 @@ KCM.SimpleKCM {
     property alias cfg_showFirmwareBanner: banner.checked
     property alias cfg_checkFirmwareOnConnect: checkUpdates.checked
     property string cfg_networkProxy: ""
+    property alias cfg_driverSuggestions: suggestions.checked
+    property var cfg_hiddenDriverModels: []
+    property string cfg_driverHelper: "paru"
+    property int cfg_driverSuggestionReset: 0
+
+    property bool supportCheckRequested: false
+    property bool prepareBaseAfterCheck: false
+    readonly property bool supportChecking: supportCheckRequested &&
+        (backend.support.status === "checking" || backend.support.status === "starting")
+
+    onSupportCheckingChanged: {
+        if (!supportChecking && prepareBaseAfterCheck && supportCheckRequested) {
+            // Wait for the snapshot to publish its records before planning the transaction.
+            Qt.callLater(function () {
+                if (root.visible && root.supportCheckRequested && !root.supportChecking && root.prepareBaseAfterCheck) {
+                    root.prepareBaseAfterCheck = false;
+                    if (!installation.busy) {
+                        installation.prepare(null);
+                    }
+                }
+            });
+        }
+    }
+
+    onVisibleChanged: {
+        if (!visible) {
+            prepareBaseAfterCheck = false;
+            supportCheckRequested = false;
+        }
+    }
+
+    Loader {
+        id: busLoader
+        active: root.visible && root.supportCheckRequested
+        sourceComponent: AudioBus {
+            active: true
+            devicePaths: []
+        }
+    }
+
+    RecommendationSource {
+        id: backend
+        active: root.visible && root.supportCheckRequested
+        bus: busLoader.item as AudioBus
+        localDiscoveryEnabled: false
+    }
+
+    InstallController {
+        id: installation
+        source: backend
+        active: backend.active
+        preferredHelper: root.cfg_driverHelper
+    }
 
     // Plasma reads cfg_* after saveConfig(). Keep incomplete edits out of KConfig.
     readonly property bool unsavedChanges: !proxy.problem && proxy.text.trim() !== cfg_networkProxy
@@ -27,6 +82,19 @@ KCM.SimpleKCM {
 
     function tr(enText, ruText) {
         return translations.tr(enText, ruText);
+    }
+
+    component SupportButton: QQC2.Button {
+        id: control
+        Layout.minimumWidth: 0
+        contentItem: QQC2.Label {
+            text: control.text
+            font: control.font
+            color: control.palette.buttonText
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
+            wrapMode: Text.Wrap
+        }
     }
 
     Kirigami.FormLayout {
@@ -86,6 +154,96 @@ KCM.SimpleKCM {
                 opacity: 0.78
                 wrapMode: Text.Wrap
             }
+        }
+
+        Kirigami.Separator {
+            Kirigami.FormData.isSection: true
+            Kirigami.FormData.label: Texts.t("support")
+        }
+
+        QQC2.CheckBox {
+            id: suggestions
+            objectName: "cfg-driver-suggestions"
+            Layout.fillWidth: true
+            Layout.minimumWidth: 0
+            checked: true
+            text: Texts.t("showSuggestions")
+            contentItem: QQC2.Label {
+                text: suggestions.text
+                font: suggestions.font
+                leftPadding: suggestions.mirrored ? 0 : suggestions.indicator.width + suggestions.spacing
+                rightPadding: suggestions.mirrored ? suggestions.indicator.width + suggestions.spacing : 0
+                verticalAlignment: Text.AlignVCenter
+                wrapMode: Text.Wrap
+            }
+        }
+
+        SupportButton {
+            objectName: "cfg-restore-driver-suggestions"
+            text: Texts.t("restoreSuggestions")
+            onClicked: root.cfg_driverSuggestionReset++
+        }
+
+        ColumnLayout {
+            Layout.fillWidth: true
+            Layout.minimumWidth: 0
+            visible: (root.cfg_hiddenDriverModels?.length ?? 0) > 0
+
+            QQC2.Label {
+                text: Texts.t("hidden")
+                wrapMode: Text.Wrap
+                Layout.fillWidth: true
+            }
+
+            Repeater {
+                model: root.cfg_hiddenDriverModels ?? []
+                delegate: QQC2.Label {
+                    required property string modelData
+                    objectName: "cfg-hidden-driver-model"
+                    text: Recommendations.model(modelData)?.displayName ?? modelData
+                    textFormat: Text.PlainText
+                    wrapMode: Text.Wrap
+                    Layout.fillWidth: true
+                }
+            }
+
+            SupportButton {
+                objectName: "cfg-restore-hidden-driver-models"
+                text: Texts.t("restore")
+                onClicked: root.cfg_hiddenDriverModels = []
+            }
+        }
+
+        SupportButton {
+            objectName: "cfg-check-driver-support"
+            text: root.supportChecking ? Texts.t("loading")
+                : root.supportCheckRequested ? Texts.t("checkAgain") : Texts.t("baseOnly")
+            enabled: !root.supportChecking && !installation.busy
+            onClicked: {
+                root.prepareBaseAfterCheck = true;
+                if (root.supportCheckRequested) {
+                    backend.support.reset();
+                    installation.retry();
+                } else {
+                    root.supportCheckRequested = true;
+                }
+            }
+        }
+
+        DriverOffers {
+            Layout.fillWidth: true
+            Layout.minimumWidth: 0
+            visible: root.supportCheckRequested && !root.supportChecking
+            installer: installation
+            settingsMode: true
+            onHelperChosen: function (helper) {
+                root.cfg_driverHelper = helper;
+            }
+        }
+
+        SupportButton {
+            text: Texts.t("requestSupport")
+            onClicked: Qt.openUrlExternally("https://github.com/open-audioctl/daemon/issues/new")
         }
 
         Kirigami.Separator {

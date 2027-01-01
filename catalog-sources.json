@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "drivers": [
+    {
+      "driverId": "razer",
+      "revision": "ff9e0d027ce941dbd9bf4054825aa2b051b3e04d",
+      "package": "open-audioctl-driver-razer"
+    },
+    {
+      "driverId": "sony",
+      "revision": "3224a87c42d2716ae0f77d35a67084e397fd36b1",
+      "package": "open-audioctl-driver-sony"
+    },
+    {
+      "driverId": "soundcore",
+      "revision": "2a1f14db821a8b0d1c13cb34e75654e460fb74d6",
+      "package": "open-audioctl-driver-soundcore"
+    },
+    {
+      "driverId": "technics",
+      "revision": "5f1fe1744715c520c3ba6cce8ee61ed7a789264a",
+      "package": "open-audioctl-driver-technics"
+    }
+  ]
+}

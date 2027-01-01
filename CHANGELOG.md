@@ -2,6 +2,11 @@
 
 All notable changes to this project will be documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.2.0] - 2027-01-01
+
+### Changed
+- Enable device-specific features from the Sound tab. Review and install only the required packages. Suggestions can be postponed, hidden by model or disabled. The standalone mixer also works on Plasma 6.3.
+
 ## [1.1.4] - 2027-01-01
 
 ### Changed
