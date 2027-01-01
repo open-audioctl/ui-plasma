@@ -8,7 +8,7 @@ const PACKAGES = [
         "file": "open-audioctl_1.2.0-1_amd64.deb",
         "version": "1.2.0-1",
         "architecture": "amd64",
-        "sha256": "e34813fd7a3906239fb6a65ae45b00b5528913b5783711cb463a9ea979796ec2",
+        "sha256": "093ab2264e6c4be6826caea778f839ab8207acf4e2a4152bd0120d7d4401419c",
         "distributions": [
             "debian:13",
             "ubuntu:26.04",
