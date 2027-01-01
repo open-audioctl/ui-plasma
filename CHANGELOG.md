@@ -2,6 +2,11 @@
 
 All notable changes to this project will be documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.2.5] - 2027-01-01
+
+### Changed
+- A linked boom arm (with a `boom-link` section) is rendered together with its microphone in one horizontal pair row, never as a separate stacked card below. A microphone without a boom arm renders alone at full width with real hardware gain metric instead of a redundant "USB connected" badge.
+
 ## [1.2.4] - 2027-01-01
 
 ### Changed

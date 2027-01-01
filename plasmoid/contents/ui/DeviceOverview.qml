@@ -314,7 +314,7 @@ ColumnLayout {
             visible: overview.colorPickerSectionId.length > 0
             flat: true
             display: PC.AbstractButton.IconOnly
-            implicitWidth: Kirigami.Units.gridUnit * 1.25
+            implicitWidth: Kirigami.Units.gridUnit * 1.15
             implicitHeight: Kirigami.Units.gridUnit * 1.6
             leftPadding: 2
             rightPadding: 2
@@ -355,7 +355,7 @@ ColumnLayout {
             icon.name: overview.boomLightOn ? "flashlight-on" : "flashlight-off"
             display: PC.AbstractButton.IconOnly
             opacity: overview.boomLightOn ? 1.0 : 0.55
-            implicitWidth: Kirigami.Units.gridUnit * 1.25
+            implicitWidth: Kirigami.Units.gridUnit * 1.15
             implicitHeight: Kirigami.Units.gridUnit * 1.6
             leftPadding: 2
             rightPadding: 2
@@ -404,7 +404,7 @@ ColumnLayout {
         id: metricsRow
         objectName: "metrics-row"
         Layout.fillWidth: true
-        visible: overview.showMetricsRow
+        visible: overview.showMetricsRow && !overview.compactCard
         uniformCellSizes: overview.metrics.length <= 3
         spacing: Kirigami.Units.smallSpacing
 

@@ -785,9 +785,14 @@ TestCase {
         waitForRendering(popup);
 
         const micCard = findChild(popup, "input-device-card");
-        const boomCard = findChild(popup, "device-card-boom-arm-1");
+        const boomCard = findChild(popup, "paired-boom-card");
         verify(micCard && micCard.visible);
         verify(boomCard && boomCard.visible);
+        // Paired boom must not also appear as a separate extra card.
+        const separateBoom = findChild(popup, "device-card-boom-arm-1");
+        verify(separateBoom === null || !separateBoom.visible);
+        verify(!findChild(micCard, "metrics-row").visible);
+        verify(!findChild(boomCard, "metrics-row").visible);
 
         const micPos = micCard.mapToItem(popup, 0, 0);
         const boomPos = boomCard.mapToItem(popup, 0, 0);
@@ -842,6 +847,17 @@ TestCase {
         compare(controlSpy.signalArguments[1][2], 255);
         compare(controlSpy.signalArguments[2][1], "muted_b");
         compare(controlSpy.signalArguments[2][2], 255);
+    }
+
+    function test_mic_without_boom_renders_full_width_alone() {
+        const micSnap = makeMicrophoneSnapshot();
+        popup.overviews = [makeHeadsetSnapshot(), micSnap];
+        waitForRendering(popup);
+        const micCard = findChild(popup, "input-device-card");
+        verify(micCard && micCard.visible);
+        verify(!findChild(popup, "paired-boom-card").visible);
+        const outW = findChild(popup, "output-device-card").width;
+        verify(micCard.width > outW * 0.85);
     }
 
     function test_widths_and_themes_render_without_overlap() {

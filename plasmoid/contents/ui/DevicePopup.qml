@@ -242,6 +242,23 @@ PlasmaExtras.Representation {
     // A package can unlock several devices, including ones without a Pulse node.
     readonly property var additionalHardware: ListUtil.toList(overviews).filter(s => ListUtil.isHardwareDriver(s)
         && s.device.id !== primaryOutputSnapshot?.device.id && s.device.id !== independentInputSnapshot?.device.id)
+    // Linked boom arm paired with microphone (both expose the boom-link lighting section).
+    // Shown together with microphone on one row, never as a separate stacked card.
+    readonly property int pairedBoomIndex: {
+        const mic = independentInputSnapshot;
+        if (!mic || ListUtil.toList(mic.sections).every(s => String(s.id) !== "boom-link")) {
+            return -1;
+        }
+        for (let i = 0; i < additionalHardware.length; ++i) {
+            const s = additionalHardware[i];
+            if (s && ListUtil.toList(s.sections).some(x => String(x.id) === "boom-link")) {
+                return i;
+            }
+        }
+        return -1;
+    }
+    readonly property var pairedBoomSnapshot: pairedBoomIndex >= 0 ? additionalHardware[pairedBoomIndex] : null
+    readonly property var unpairedHardware: additionalHardware.filter((_, idx) => idx !== pairedBoomIndex)
     readonly property string headerTitle: section
         ? String(section.title || "")
         : (activeDeviceSnapshot && activeDeviceSnapshot.device
@@ -602,14 +619,14 @@ PlasmaExtras.Representation {
                     }
                 }
 
-                // Compact two-column pair row: microphone and boom arm / linked hardware
-                // sit side-by-side on one row, without inline text-heavy control editors.
+                // Microphone block: alone full-width if no paired boom arm, or left half of
+                // one shared row with the boom arm on its right half.
                 GridLayout {
                     id: deviceCardsGrid
                     objectName: "device-cards-grid"
-                    visible: page.soundPage
+                    visible: page.soundPage && (page.independentInputSnapshot !== null || page.pairedBoomSnapshot !== null)
                     Layout.fillWidth: true
-                    columns: 2
+                    columns: page.pairedBoomSnapshot !== null ? 2 : 1
                     uniformCellWidths: true
                     columnSpacing: Kirigami.Units.smallSpacing
                     rowSpacing: Kirigami.Units.smallSpacing
@@ -617,7 +634,8 @@ PlasmaExtras.Representation {
                     PopupDeviceCard {
                         id: inputDeviceCard
                         objectName: "input-device-card"
-                        inCompactGrid: true
+                        inCompactGrid: page.pairedBoomSnapshot !== null
+                        Layout.columnSpan: 1
                         visible: page.soundPage && page.independentInputSnapshot !== null
                         snapshot: page.independentInputSnapshot
                         switcherDevices: page.inputSwitcherDevices.length > 1 ? page.inputSwitcherDevices : []
@@ -626,17 +644,24 @@ PlasmaExtras.Representation {
                         }
                     }
 
-                    Repeater {
-                        id: extraCards
-                        // Reuse cards on battery and control updates.
-                        model: page.additionalHardware.length
-                        delegate: PopupDeviceCard {
-                            required property int index
-                            inCompactGrid: true
-                            objectName: "device-card-" + deviceId
-                            visible: page.soundPage && snapshot !== null
-                            snapshot: page.additionalHardware[index] ?? null
-                        }
+                    PopupDeviceCard {
+                        id: pairedBoomCard
+                        objectName: "paired-boom-card"
+                        inCompactGrid: true
+                        visible: page.soundPage && page.pairedBoomSnapshot !== null
+                        snapshot: page.pairedBoomSnapshot
+                    }
+                }
+
+                // Unrelated additional hardware stays in its own full-width cards below.
+                Repeater {
+                    id: extraCards
+                    model: page.unpairedHardware.length
+                    delegate: PopupDeviceCard {
+                        required property int index
+                        objectName: "device-card-" + (snapshot ? String(snapshot.device.id) : index)
+                        visible: page.soundPage && snapshot !== null
+                        snapshot: page.unpairedHardware[index] ?? null
                     }
                 }
 
