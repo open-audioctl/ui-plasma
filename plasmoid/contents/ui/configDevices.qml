@@ -19,7 +19,6 @@ KCM.SimpleKCM {
     property string cfg_networkProxy: ""
     property alias cfg_driverSuggestions: suggestions.checked
     property var cfg_hiddenDriverModels: []
-    property string cfg_driverHelper: "paru"
     property int cfg_driverSuggestionReset: 0
 
     property bool supportCheckRequested: false
@@ -68,7 +67,6 @@ KCM.SimpleKCM {
         id: installation
         source: backend
         active: backend.active
-        preferredHelper: root.cfg_driverHelper
     }
 
     // Plasma reads cfg_* after saveConfig(). Keep incomplete edits out of KConfig.
@@ -236,9 +234,6 @@ KCM.SimpleKCM {
             visible: root.supportCheckRequested && !root.supportChecking
             installer: installation
             settingsMode: true
-            onHelperChosen: function (helper) {
-                root.cfg_driverHelper = helper;
-            }
         }
 
         SupportButton {

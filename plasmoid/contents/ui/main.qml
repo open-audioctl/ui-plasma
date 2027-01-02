@@ -80,7 +80,6 @@ PlasmoidItem {
         id: installation
         source: recommendations
         active: recommendations.active
-        preferredHelper: root.configValue("driverHelper", "paru")
         overviews: client.overviews
         onRefreshRequested: client.refreshDevices(true)
     }
@@ -274,9 +273,6 @@ PlasmoidItem {
             if (!previous.includes(modelId)) {
                 root.setConfigValue("hiddenDriverModels", previous.concat([modelId]));
             }
-        }
-        onHelperChosen: function (helper) {
-            root.setConfigValue("driverHelper", helper);
         }
         overviews: client.overviews
         assetUrls: client.assets.cache

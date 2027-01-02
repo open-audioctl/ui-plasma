@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.3.1] - 2027-01-02
+
+### Fixed
+- Pin Arch dependency installations to the reviewed AUR commit and version embedded in the widget. Download and verify every selected recipe before running any `PKGBUILD`, then build only those immutable local checkouts.
+- Replace the obsolete AUR helper preference with explicit Git and makepkg detection. Keep separate AUR and Debian package-release versions, including FIFINE `1.0.0-13` for Arch and `1.0.0-1` for Debian.
+
 ## [1.3.0] - 2027-01-02
 
 ### Changed

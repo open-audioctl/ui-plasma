@@ -49,7 +49,6 @@ TestCase {
         const restore = findChild(page, "cfg-restore-driver-suggestions");
         const restoreHidden = findChild(page, "cfg-restore-hidden-driver-models");
         compare(page.cfg_driverSuggestions, true);
-        compare(page.cfg_driverHelper, "paru");
         compare(page.cfg_driverSuggestionReset, 0);
         compare(page.cfg_hiddenDriverModels.length, 0);
         verify(!restoreHidden.visible);

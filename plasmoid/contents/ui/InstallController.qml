@@ -12,7 +12,6 @@ Item {
     visible: false
     required property RecommendationSource source
     property bool active: false
-    property string preferredHelper: "paru"
     property var overviews: []
     property var environment: null
     property string phase: "idle"
@@ -26,7 +25,6 @@ Item {
     property bool seenRunning: false
     property string ignoredReceipt: ""
     readonly property bool busy: ["checking", "launching", "running", "verifying"].includes(phase)
-    readonly property bool bothHelpers: Boolean(environment?.paru && environment?.yay)
     readonly property string sourceLocation: environment?.source ?? "none"
     signal refreshRequested()
 
@@ -38,7 +36,7 @@ Item {
         if (source.support.records.some(r => r.state === "busy")) {
             info.running = true;
         }
-        return Transactions.plan(info, record, preferredHelper);
+        return Transactions.plan(info, record);
     }
 
     function selectedRecord() {
@@ -216,11 +214,6 @@ Item {
         }
     }
 
-    onPreferredHelperChanged: {
-        if (phase === "confirm") {
-            prepare(selection);
-        }
-    }
     onActiveChanged: {
         if (active) {
             Qt.callLater(inspect);

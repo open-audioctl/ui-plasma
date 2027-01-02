@@ -71,8 +71,8 @@ if [ -n "$manager" ] && [ -n "$distribution" ] && [ ! -e /run/ostree-booted ] &&
 fi
 printf 'platform\\t%s\\t%s\\t%s\\n' "$family" "$distribution" "$arch"
 
-for helper in paru yay; do
-    if has "$helper"; then printf '%s\\t1\\n' "$helper"; fi
+for tool in git makepkg; do
+    if has "$tool"; then printf '%s\\t1\\n' "$tool"; fi
 done
 for terminal in ${terminals.join(' ')}; do
     if has "$terminal"; then printf 'terminal\\t%s\\n' "$terminal"; break; fi
@@ -145,7 +145,7 @@ const inspectCommand = "reply=$(timeout -k 1s 3s sh -c '" + probe.replace(/'/g, 
 
 function parse(stdout) {
     const result = {
-        family: 'unsupported', distribution: '', architecture: '', paru: false, yay: false,
+        family: 'unsupported', distribution: '', architecture: '', git: false, makepkg: false,
         terminal: '', installed: {}, running: false, last: null, source: 'none',
     };
     if (typeof stdout !== 'string' || stdout.length > 8192) return result;
@@ -167,8 +167,8 @@ function parse(stdout) {
                 result.distribution = extra || '';
                 result.architecture = detail;
                 break;
-            case 'paru':
-            case 'yay':
+            case 'git':
+            case 'makepkg':
             case 'running':
                 if (single && value === '1') result[key] = true;
                 break;

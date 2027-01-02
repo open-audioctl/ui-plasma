@@ -29,7 +29,6 @@ ColumnLayout {
     readonly property bool hasOffers: cards.length > 0 || problem || detached
     property string focusedModel: ""
     signal hideModel(string modelId)
-    signal helperChosen(string helper)
     signal focusModel(string modelId)
     spacing: 6
 
@@ -140,18 +139,8 @@ ColumnLayout {
             Body {
                 visible: offer.confirming && Boolean(offer.proposal?.command)
                 text: Texts.t("components") + " · " + (offer.proposal?.packages || []).join(", ")
-                    + "\n" + Texts.t("source") + " · " + (offer.proposal?.source === "aur" ? "AUR · " + offer.proposal.helper : "GitHub Releases · SHA-256")
+                    + "\n" + Texts.t("source") + " · " + (offer.proposal?.source === "aur" ? "AUR · pinned commit" : "GitHub Releases · SHA-256")
                     + "\n" + Texts.t("packageHint") + " " + Texts.t("confirmInstall")
-            }
-            RowLayout {
-                visible: offer.confirming && root.installer?.bothHelpers && offer.proposal?.source === "aur"
-                Body { text: Texts.t("helper") }
-                Controls.ComboBox {
-                    model: ["paru", "yay"]
-                    currentIndex: offer.proposal?.helper === "yay" ? 1 : 0
-                    Accessible.name: Texts.t("helper")
-                    onActivated: root.helperChosen(currentText)
-                }
             }
             Body {
                 visible: offer.confirming && !offer.proposal?.terminal && Boolean(offer.proposal?.command)

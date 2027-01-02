@@ -21,7 +21,9 @@ function _target(env, id, name) {
     if (!Array.isArray(Release.PACKAGES)) {
         return '';
     }
+    const arch = env.family === 'arch';
     let version = '';
+    let revision = '';
     for (const pin of Release.PACKAGES) {
         if (!pin || pin.driverId !== id || pin.package !== name) {
             continue;
@@ -30,11 +32,17 @@ function _target(env, id, name) {
                 || !Array.isArray(pin.distributions) || !pin.distributions.includes(env.distribution))) {
             continue;
         }
-        if (typeof pin.version !== 'string' || !/^\d+\.\d+\.\d+-\d+$/.test(pin.version)
-                || (version && (env.family === 'deb' || pin.version !== version))) {
+        const selected = arch ? pin.aurVersion : pin.version;
+        if (typeof selected !== 'string' || !/^\d+\.\d+\.\d+-\d+$/.test(selected)
+                || (arch && (typeof pin.aurRevision !== 'string' || !/^[a-f0-9]{40}$/.test(pin.aurRevision)))
+                || (version && (env.family === 'deb' || selected !== version))
+                || (arch && revision && pin.aurRevision !== revision)) {
             return '';
         }
-        version = pin.version;
+        version = selected;
+        if (arch) {
+            revision = pin.aurRevision;
+        }
     }
     return version;
 }
@@ -87,9 +95,68 @@ function installedAtTarget(env, name) {
     return target !== '' && _needsUpdate(env.installed[name], target) === false;
 }
 
-function plan(environment, record, preferredHelper) {
+function _aurCommand(packages) {
+    if (!Array.isArray(Release.PACKAGES) || !Array.isArray(packages) || packages.length < 1
+            || packages.length > 2 || (packages.length === 2 && packages[0] !== _base)) {
+        return '';
+    }
+    const pins = [];
+    for (const name of packages) {
+        const id = name === _base ? '' : _drivers.find(driver => name === _base + '-driver-' + driver);
+        const matches = Release.PACKAGES.filter(pin => pin && pin.package === name);
+        if (id === undefined || !matches.length) {
+            return '';
+        }
+        const pin = matches[0];
+        if (matches.some(other => other.driverId !== pin.driverId || other.repository !== pin.repository
+                || other.tag !== pin.tag || other.aurVersion !== pin.aurVersion
+                || other.aurRevision !== pin.aurRevision)) {
+            return '';
+        }
+        const version = typeof pin.aurVersion === 'string' && /^(\d+\.\d+\.\d+)-[1-9]\d*$/.exec(pin.aurVersion);
+        if (pin.driverId !== id || !version || pin.tag !== 'v' + version[1]
+                || pin.repository !== 'open-audioctl/' + (id ? 'driver-' + id : 'daemon')
+                || typeof pin.aurRevision !== 'string' || !/^[a-f0-9]{40}$/.test(pin.aurRevision)) {
+            return '';
+        }
+        pins.push(pin);
+    }
+
+    // Clone and verify every immutable input before executing any PKGBUILD.
+    const script = `set -eu
+fail() { echo "open-audioctl: $*" >&2; exit 1; }
+command -v git >/dev/null && command -v makepkg >/dev/null && command -v awk >/dev/null ||
+    fail "Install git and makepkg (base-devel), then retry."
+umask 077
+dir=$(mktemp -d /tmp/open-audioctl-aur.XXXXXXXXXX)
+cleanup() { rm -rf -- "$dir"; }
+trap cleanup EXIT
+trap "exit 1" HUP INT TERM
+fetch() {
+    package=$1
+    revision=$2
+    expected=$3
+    git clone --quiet --no-checkout -- "https://aur.archlinux.org/$package.git" "$dir/$package" ||
+        fail "Cannot download the pinned AUR recipe for $package."
+    git -C "$dir/$package" checkout --quiet --detach "$revision" || fail "Pinned AUR revision is unavailable for $package."
+    [ "$(git -C "$dir/$package" rev-parse HEAD)" = "$revision" ] || fail "Wrong AUR revision for $package."
+    actual=$(awk -F ' = ' -v package="$package" '
+        { sub(/^[[:space:]]+/, "", $1) }
+        $1 == "pkgbase" { base = $2 }
+        $1 == "pkgver" { version = $2 }
+        $1 == "pkgrel" { release = $2 }
+        END { if (base == package && version != "" && release ~ /^[1-9][0-9]*$/) print version "-" release }
+    ' "$dir/$package/.SRCINFO")
+    [ "$actual" = "$expected" ] || fail "AUR version for $package is $actual, expected $expected; review the updated release plan."
+}
+${pins.map(pin => `fetch "${pin.package}" "${pin.aurRevision}" "${pin.aurVersion}"`).join("\n")}
+${pins.map(pin => `(cd "$dir/${pin.package}" && makepkg -si)`).join("\n")}`;
+    return "sh -c '" + script.replace(/'/g, "'\\''") + "'";
+}
+
+function plan(environment, record) {
     const result = {
-        driverId: '', packages: [], source: 'manual', helper: '', url: 'https://github.com/open-audioctl/daemon',
+        driverId: '', packages: [], source: 'manual', url: 'https://github.com/open-audioctl/daemon',
         command: '', error: '', terminal: _terminals.includes(environment.terminal) ? environment.terminal : '',
     };
     function stop(error) {
@@ -166,15 +233,14 @@ function plan(environment, record, preferredHelper) {
     if (environment.family === 'arch') {
         result.packages = packages;
         result.url = 'https://aur.archlinux.org/packages/' + packages[packages.length - 1];
-        if (environment.yay === true && (preferredHelper === 'yay' || environment.paru !== true)) {
-            result.helper = 'yay';
-        } else if (environment.paru === true) {
-            result.helper = 'paru';
-        } else {
+        if (environment.git !== true || environment.makepkg !== true) {
             return stop('no_helper');
         }
         result.source = 'aur';
-        result.command = result.helper + ' -S --needed -- ' + packages.join(' ');
+        result.command = _aurCommand(packages);
+        if (!result.command) {
+            return stop('missing_pin');
+        }
     } else {
         const command = Deb.command(packages, environment.distribution);
         if (!command) {

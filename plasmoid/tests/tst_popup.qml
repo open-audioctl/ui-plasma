@@ -205,7 +205,7 @@ TestCase {
             source: RecommendationSource {}
             overviews: popup.overviews
             environment: ({ family: "arch", distribution: "arch", architecture: "x86_64",
-                paru: true, terminal: "konsole", installed: {} })
+                git: true, makepkg: true, terminal: "konsole", installed: {} })
         }
     }
 

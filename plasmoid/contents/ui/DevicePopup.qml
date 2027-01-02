@@ -46,7 +46,6 @@ PlasmaExtras.Representation {
     property var pendingConfirm: null
 
     signal hideModel(string modelId)
-    signal helperChosen(string helper)
     signal deviceSelected(string deviceId)
     signal refreshRequested()
     signal sectionRequested(string deviceId, string sectionId)
@@ -606,7 +605,6 @@ PlasmaExtras.Representation {
                     visible: page.soundPage && hasOffers
                     installer: page.installer
                     onHideModel: modelId => page.hideModel(modelId)
-                    onHelperChosen: helper => page.helperChosen(helper)
                     onFocusModel: modelId => Qt.callLater(page.focusReplacement, modelId)
                 }
 
