@@ -23,9 +23,14 @@ function _matches(rule, transport, bluetooth) {
     if (rule.transport !== transport.kind) {
         return false;
     }
-    if (transport.kind === 'usb_hid') {
-        return transport.vid === rule.vid && transport.pid === rule.pid
-            && (rule.interfaceNumber === undefined || transport.interfaceNumber === rule.interfaceNumber);
+    if (transport.kind === 'usb_hid' || transport.kind === 'usb_control') {
+        if (transport.vid !== rule.vid || transport.pid !== rule.pid
+                || (rule.interfaceNumber !== undefined && transport.interfaceNumber !== rule.interfaceNumber)) {
+            return false;
+        }
+        const pages = transport.usagePages;
+        return transport.kind !== 'usb_hid' || rule.usagePage === undefined
+            || !Array.isArray(pages) || pages.length === 0 || pages.includes(rule.usagePage);
     }
 
     const nameMatches = bluetooth.name
@@ -39,11 +44,10 @@ function _matches(rule, transport, bluetooth) {
 }
 
 function _prefer(candidate, incumbent) {
-    if (candidate.role === 'dongle' && incumbent.role !== 'dongle') {
-        return true;
-    }
-    if (incumbent.role === 'dongle' && candidate.role !== 'dongle') {
-        return false;
+    const candidateAccessory = candidate.role === 'dongle' || candidate.role === 'accessory';
+    const incumbentAccessory = incumbent.role === 'dongle' || incumbent.role === 'accessory';
+    if (candidateAccessory !== incumbentAccessory) {
+        return candidateAccessory;
     }
     return candidate.modelId < incumbent.modelId;
 }
@@ -66,7 +70,7 @@ function _classify(transport) {
             modalias: /^(usb|bluetooth):v[0-9a-f]{4}p[0-9a-f]{4}d[0-9a-f]{4}$/.test(modalias) ? modalias : '',
             hasAudio: uuids.some(uuid => /^0000(110b|111e|1108)-0000-1000-8000-00805f9b34fb$/.test(uuid)),
         };
-    } else if (transport.kind !== 'usb_hid' || !_usbPort(transport)) {
+    } else if (!['usb_hid', 'usb_control'].includes(transport.kind) || !_usbPort(transport)) {
         return null;
     }
 
@@ -106,7 +110,7 @@ function suggest(candidates) {
         if (match === null) {
             continue;
         }
-        const key = transport.kind === 'usb_hid'
+        const key = ['usb_hid', 'usb_control'].includes(transport.kind)
             ? 'usb:' + _usbPort(transport)
             : 'bt:' + (_fold(transport.address) || candidate.endpointId || '');
         // A record without a physical key cannot conflict with a different record.

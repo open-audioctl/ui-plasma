@@ -2,7 +2,7 @@
 .import "Release.js" as Release
 
 const _distributions = ["debian:13", "ubuntu:24.04", "ubuntu:26.04"];
-const _drivers = ["razer", "sony", "soundcore", "technics"];
+const _drivers = ["razer", "sony", "soundcore", "technics", "fifine"];
 const _base = "open-audioctl";
 
 function supports(distribution) {

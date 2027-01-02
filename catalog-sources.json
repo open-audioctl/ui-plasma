@@ -20,6 +20,11 @@
       "driverId": "technics",
       "revision": "5f1fe1744715c520c3ba6cce8ee61ed7a789264a",
       "package": "open-audioctl-driver-technics"
+    },
+    {
+      "driverId": "fifine",
+      "revision": "8c788f0fb66c82953430a8f4bacc15a4d429f812",
+      "package": "open-audioctl-driver-fifine"
     }
   ]
 }

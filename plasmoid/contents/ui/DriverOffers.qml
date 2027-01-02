@@ -129,7 +129,9 @@ ColumnLayout {
             }
             Body {
                 visible: !!offer.record && !offer.confirming && !offer.working && !offer.awaiting && !offer.issue
-                text: Texts.t(offer.modelInfo?.capabilities.includes("equalizer") ? "noiseEq" : "diagnostics")
+                text: Texts.t(offer.modelInfo?.capabilities.includes("equalizer") ? "noiseEq"
+                    : offer.modelInfo?.capabilities.includes("microphoneGain") ? "micGain"
+                    : offer.modelInfo?.capabilities.includes("lighting") ? "lighting" : "diagnostics")
             }
             Body {
                 visible: offer.working || offer.awaiting || !!offer.issue || !offer.proposal

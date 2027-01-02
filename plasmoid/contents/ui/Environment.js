@@ -1,6 +1,6 @@
 .pragma library
 
-const drivers = ['razer', 'sony', 'soundcore', 'technics'];
+const drivers = ['razer', 'sony', 'soundcore', 'technics', 'fifine'];
 const packages = ['open-audioctl'].concat(drivers.map(id => 'open-audioctl-driver-' + id));
 const terminals = ['konsole', 'foot', 'kitty', 'alacritty', 'gnome-terminal', 'xterm', 'xdg-terminal-exec'];
 
@@ -132,7 +132,7 @@ if [ -f "$state/lock" ] && [ ! -L "$state/lock" ]; then
 fi
 if [ -f "$state/result" ] && [ ! -L "$state/result" ]; then
     head -c 128 "$state/result" | awk -F '\\t' '
-        NR == 1 && NF == 3 && $1 ~ /^(base|razer|sony|soundcore|technics)$/ &&
+        NR == 1 && NF == 3 && $1 ~ /^(base|razer|sony|soundcore|technics|fifine)$/ &&
             $2 ~ /^[0-9]{1,3}$/ && $2 <= 255 && $3 ~ /^[0-9]{1,16}$/ { result = $0 }
         END { if (NR == 1 && result != "") print "last\\t" result }
     '

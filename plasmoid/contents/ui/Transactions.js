@@ -4,7 +4,7 @@
 .import "Recommendations.js" as Rules
 
 const _base = 'open-audioctl';
-const _drivers = ['razer', 'sony', 'soundcore', 'technics'];
+const _drivers = ['razer', 'sony', 'soundcore', 'technics', 'fifine'];
 const _reasons = {
     missing: ['driver_missing', 'base_missing', 'base_outdated'],
     bound: ['ready'],

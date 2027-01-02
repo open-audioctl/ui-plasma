@@ -7,6 +7,7 @@ All notable changes to this project will be documented in this file. The format 
 ### Changed
 - The color picker shows the active RGB groups and localized titles supplied by the driver. Apply sends only the channels you changed. Cancel discards all color drafts.
 - Microphones and matching audio interfaces share a card when their driver links them through a color section. Light power uses the standard quick controls.
+- Suggest the verified FIFINE driver for AM8 microphone gain and BM66PRO lighting without exposing AM8 ring controls.
 
 ## [1.2.9] - 2027-01-01
 

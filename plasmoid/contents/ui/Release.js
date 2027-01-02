@@ -4,11 +4,11 @@ const PACKAGES = [
         "driverId": "",
         "package": "open-audioctl",
         "repository": "open-audioctl/daemon",
-        "tag": "v1.2.1",
-        "file": "open-audioctl_1.2.1-1_amd64.deb",
-        "version": "1.2.1-1",
+        "tag": "v1.2.2",
+        "file": "open-audioctl_1.2.2-1_amd64.deb",
+        "version": "1.2.2-1",
         "architecture": "amd64",
-        "sha256": "743a26fc56f93328ac38fc7c23165846e4ced3bfd3fb7abdb2ed7c16e7038837",
+        "sha256": "2eaa3eff25414871a8be3d1f9316981d918e52a8c1cfa07517ff9cd26ef4b465",
         "distributions": [
             "debian:13",
             "ubuntu:26.04",
@@ -69,6 +69,21 @@ const PACKAGES = [
         "version": "1.2.1-1",
         "architecture": "amd64",
         "sha256": "13b4f34dc83a67e8ac9faadace152f9c5733a196d1ec29c77955f7f440d7207e",
+        "distributions": [
+            "debian:13",
+            "ubuntu:26.04",
+            "ubuntu:24.04"
+        ]
+    },
+    {
+        "driverId": "fifine",
+        "package": "open-audioctl-driver-fifine",
+        "repository": "open-audioctl/driver-fifine",
+        "tag": "v1.0.0",
+        "file": "open-audioctl-driver-fifine_1.0.0-1_amd64.deb",
+        "version": "1.0.0-1",
+        "architecture": "amd64",
+        "sha256": "32d0d8e707b3b9399224366e92a594fdabb8b16dafa3c9d10a21c62873bffeb8",
         "distributions": [
             "debian:13",
             "ubuntu:26.04",

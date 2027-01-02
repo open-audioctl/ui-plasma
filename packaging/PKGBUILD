@@ -7,7 +7,7 @@ pkgdesc='Vendor-agnostic KDE Plasma 6 audio volume, mixer, and open-audioctl dev
 arch=('any')
 url='https://github.com/open-audioctl/ui-plasma'
 license=('LicenseRef-MITNC-1.1')
-depends=('open-audioctl>=1.2.0' 'plasma-workspace' 'plasma-pa' 'kpackage' 'ki18n' 'qt6-declarative')
+depends=('open-audioctl>=1.2.2' 'plasma-workspace' 'plasma-pa' 'kpackage' 'ki18n' 'qt6-declarative')
 makedepends=('python' 'kpackage' 'ki18n' 'qt6-declarative')
 source=("${pkgname}-${pkgver}.tar.gz")
 sha256sums=('SKIP')
